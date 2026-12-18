@@ -7,11 +7,11 @@
 TFT_eSPI tft;TFT_eSprite frame(&tft);Preferences prefs;
 struct Window{String label,reset;float used=0;};
 struct Provider{String id,name,plan,status,error;int64_t fetched=0;Window windows[2];int count=0;} providers[2];
-int active=0;String input;uint32_t lastFrame=0,lastDraw=0,lastHello=0;int64_t hostNow=0;bool received=false;int staleAfter=180;
+int active=0;String input;uint32_t lastFrame=0,lastDraw=0,lastHello=0;int64_t hostNow=0;bool received=false;bool classic=false;int staleAfter=180;
 DebouncedButton next(true),previous(true);
 const uint16_t BG=TFT_WHITE,INK=0x1081,MUTED=0x6B4C,TRACK=0xFFF3,RED=0xC922,BLUE=0x2A96,YELLOW=0xFEA8;
 String fit(String text,int width,int font=2){while(text.length()&&frame.textWidth(text,font)>width)text.remove(text.length()-1);return text;}
-void hello(){Serial.printf("{\"event\":\"ready\",\"firmware\":\"usage-2.1\",\"active\":%d}\n",active);}
+void hello(){Serial.printf("{\"event\":\"ready\",\"firmware\":\"usage-2.2\",\"active\":%d}\n",active);}
 int64_t nowEpoch(){return hostNow?hostNow+(millis()-lastFrame)/1000:0;}
 void drawQuotaPoints(float remaining){
  // Same source-space geometry as the desktop gauge, scaled to 228 x 152.
@@ -26,32 +26,39 @@ void drawQuotaPoints(float remaining){
   }
  }
 }
-void draw(){
- auto &p=providers[active];frame.fillSprite(BG);
- bool paused=p.status=="paused",old=false;
- if(!received){frame.setTextColor(INK,BG);frame.drawString("USB-Dashboard starten",12,60,2);frame.setTextColor(MUTED,BG);frame.drawString("Warte auf Daten vom Computer",12,87,2);}
- else if(!p.count){
-  frame.setTextColor(BLUE,BG);frame.drawString("Anmeldung erforderlich",12,51,2);frame.setTextColor(INK,BG);
-  frame.drawString(active?"Claude anmelden starten":"Codex-Anmeldung pruefen",12,80,2);
-  frame.setTextColor(MUTED,BG);frame.drawString(fit(p.error,294,1),12,110,1);
- }else{
-  auto &w=p.windows[0];float remaining=constrain(100-w.used,0.0f,100.0f);int left=constrain(int(roundf(remaining)),0,100);
-  old=!paused&&(p.status!="ok"||nowEpoch()-p.fetched>staleAfter);
-  const uint16_t* artwork=remaining>=67?vault_full:remaining>=34?vault_mid:vault_empty;
-  frame.setSwapBytes(true);frame.pushImage(0,18,VAULT_WIDTH,VAULT_HEIGHT,artwork);frame.setSwapBytes(false);
-  drawQuotaPoints(remaining);
-  frame.setTextColor(left<=10?RED:BLUE,BG);frame.drawRightString(String(left),315,44,6);
-  frame.setTextColor(INK,BG);frame.drawRightString("% FREI",313,96,1);
-  frame.setTextColor(MUTED,BG);frame.drawRightString(fit(w.label,84,1),313,114,1);frame.drawRightString(fit(w.reset,84,1),313,126,1);
-  if(p.count>1){auto &second=p.windows[1];frame.setTextColor(INK,BG);frame.drawRightString("Woche "+String(int(roundf(100-second.used)))+"%",313,143,1);frame.setTextColor(MUTED,BG);frame.drawRightString(fit(second.reset,84,1),313,155,1);}
-  else{int age=max(int64_t(0),nowEpoch()-p.fetched)/60;frame.drawRightString(age?"Vor "+String(age)+" Min":"Aktuell",313,149,1);}
- }
- frame.setTextColor(BLUE,BG);frame.drawString(active?"CLAUDE":"CODEX",6,1,2);
- frame.setTextColor(MUTED,BG);frame.drawString(paused?"PAUSE":old?"ALTER STAND":"",100,5,1);frame.drawRightString(fit(p.plan,60,1),262,5,1);
- frame.fillCircle(280,8,2,active==0?BLUE:TRACK);frame.fillCircle(289,8,2,active==1?BLUE:TRACK);
- frame.fillCircle(308,8,3,paused?YELLOW:received&&millis()-lastFrame<25000?BLUE:RED);
- frame.drawFastHLine(0,18,320,INK);frame.pushSprite(0,0);
+String resetTime(String text){
+ // The full reset date is available in the desktop app.
+ if(text.length()>=5 && text.charAt(text.length()-3)==':')return text.substring(text.length()-5);
+ return "--:--";
 }
+void draw(){
+ auto &p=providers[active];uint16_t bg=classic?0x0863:BG,fg=classic?TFT_WHITE:INK,accent=classic?0x97B7:BLUE;
+ frame.fillSprite(bg);
+ bool current=received&&p.count&&p.status=="ok"&&millis()-lastFrame<25000&&nowEpoch()-p.fetched<=staleAfter;
+ if(!received){frame.setTextColor(fg,bg);frame.drawString("USB-Dashboard starten",12,60,2);}
+ else if(!p.count){frame.setTextColor(fg,bg);frame.drawString("Bitte am Computer anmelden",12,70,2);}
+ else{
+  auto &w=p.windows[0];float remaining=constrain(100-w.used,0.0f,100.0f);int left=constrain(int(roundf(remaining)),0,100);
+  if(classic){
+   frame.setTextColor(fg,bg);frame.drawString(w.label,12,35,2);
+   String number=String(left);int width=frame.textWidth(number,6)+frame.textWidth("%",4)+5,x=(320-width)/2;
+   frame.setTextColor(accent,bg);frame.drawString(number,x,58,6);frame.drawString("%",x+frame.textWidth(number,6)+5,76,4);
+   frame.fillRoundRect(12,117,296,9,4,0x2147);if(left)frame.fillRoundRect(12,117,max(9,int(roundf(296*remaining/100))),9,4,accent);
+   frame.setTextColor(fg,bg);frame.drawString("Reset "+resetTime(w.reset),12,143,2);
+   if(p.count>1)frame.drawRightString("Woche "+String(int(roundf(100-p.windows[1].used)))+"%",308,143,2);
+  }else{
+   const uint16_t* artwork=remaining>=67?vault_full:remaining>=34?vault_mid:vault_empty;
+   frame.setSwapBytes(true);frame.pushImage(0,18,VAULT_WIDTH,VAULT_HEIGHT,artwork);frame.setSwapBytes(false);drawQuotaPoints(remaining);
+   frame.setTextColor(left<=10?RED:BLUE,bg);frame.drawRightString(String(left)+"%",315,57,4);
+   frame.setTextColor(INK,bg);frame.drawRightString(fit(w.label,86,2),314,99,2);frame.drawRightString(resetTime(w.reset),314,122,2);
+   if(p.count>1)frame.drawRightString("7T "+String(int(roundf(100-p.windows[1].used)))+"%",314,147,2);
+  }
+ }
+ frame.setTextColor(accent,bg);frame.drawString(active?"CLAUDE":"CODEX",6,1,2);
+ frame.fillCircle(308,9,4,current?0x24A6:RED);
+ frame.drawFastHLine(0,18,320,classic?0x2147:INK);frame.pushSprite(0,0);
+}
+
 void screenshot(){
  const uint32_t size=66+320*170*2;uint8_t header[66]={0x42,0x4d};
  auto le=[&](int at,uint32_t value){for(int i=0;i<4;i++)header[at+i]=(value>>(8*i))&255;};
@@ -73,8 +80,8 @@ void handleLine(){
    auto &out=p.windows[p.count++];out.used=used;out.label=String(w["label"]|"LIMIT").substring(0,24);out.reset=String(w["resetText"]|"Reset unbekannt").substring(0,25);
   }
  }
- for(int i=0;i<2;i++)providers[i]=incoming[i];staleAfter=constrain(j["staleAfter"]|180,60,3600);hostNow=j["now"]|int64_t(0);lastFrame=millis();received=true;draw();
- Serial.printf("{\"event\":\"applied\",\"firmware\":\"usage-2.1\",\"active\":%d,\"windows\":%d,\"free\":%d,\"codexWindows\":%d,\"claudeWindows\":%d}\n",active,providers[active].count,providers[active].count?int(roundf(100-providers[active].windows[0].used)):-1,providers[0].count,providers[1].count);
+ classic=String(j["design"]|"vaultboy")=="classic";for(int i=0;i<2;i++)providers[i]=incoming[i];staleAfter=constrain(j["staleAfter"]|180,60,3600);hostNow=j["now"]|int64_t(0);lastFrame=millis();received=true;draw();
+ Serial.printf("{\"event\":\"applied\",\"firmware\":\"usage-2.2\",\"active\":%d,\"windows\":%d,\"free\":%d,\"codexWindows\":%d,\"claudeWindows\":%d}\n",active,providers[active].count,providers[active].count?int(roundf(100-providers[active].windows[0].used)):-1,providers[0].count,providers[1].count);
 }
 void setup(){
  pinMode(15,OUTPUT);digitalWrite(15,HIGH);pinMode(0,INPUT_PULLUP);pinMode(14,INPUT_PULLUP);Serial.setRxBufferSize(16384);Serial.begin(115200);

@@ -18,6 +18,10 @@ Ein minimalistisches Dashboard für die verbleibenden **Codex- und Claude-Abo-Ko
 
 ## Design
 
+Im Dashboard unter **Design** zwischen **Vault Boy** und **Klassisch** wechseln. Die Auswahl wird gespeichert und direkt an das ESP32 übertragen.
+
+Ein einzelner Statuspunkt bedeutet **grün: aktuell**, **rot: pausiert, veraltet oder keine aktuellen Daten**. Die Kontoauswahl erscheint nur, wenn beim Anbieter mehrere Konten vorhanden sind.
+
 Vault-Boy-Figur und eine Leiste mit **sechs Punkten** zeigen das verbleibende Kontingent. Die Punkte werden inklusive Teilfüllungen dynamisch gezeichnet; die Prozentzahl bleibt exakt ablesbar.
 
 - **67–100 % übrig:** fröhliche Figur.
@@ -28,9 +32,13 @@ Die Darstellung folgt dem primären Zeitfenster der jeweiligen Karte. Ein zusät
 
 ![Drei Füllstände mit Beispieldaten](docs/screenshots/levels.png)
 
+Klassische Ansicht:
+
+![Klassisches Dashboard mit Beispieldaten](docs/screenshots/classic.png)
+
 Direkt vom ESP32 ausgelesene Ansicht mit Beispieldaten:
 
-![ESP32 mit 95 Prozent Restkontingent](docs/screenshots/esp32.png)
+![ESP32 mit 100 Prozent Restkontingent](docs/screenshots/esp32.png)
 
 ## Funktionen
 
@@ -97,7 +105,7 @@ Bei USB links:
 | Vorne oben, ca. 2 Sekunden | Kontingente erneut abfragen |
 | Oben am Gehäuse | Hardware-Neustart |
 
-Pause hält die letzte Anzeige fest; die Firmware kennzeichnet sie als **PAUSIERT**. Auch bei längeren Update-Intervallen wird der Messwert nicht vorschnell als veraltet markiert.
+Pause hält die letzte Anzeige fest; der Statuspunkt wird rot. Auch bei längeren Update-Intervallen wird der Messwert nicht vorschnell als veraltet markiert.
 
 ## Welche Daten werden angezeigt?
 

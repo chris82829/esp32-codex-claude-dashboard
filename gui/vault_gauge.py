@@ -5,7 +5,7 @@ import math
 import sys
 from PySide6.QtCore import Qt,QRectF,QPointF,QSize
 from PySide6.QtGui import QPainter,QPainterPath,QPixmap,QColor,QPen
-from PySide6.QtWidgets import QWidget,QLabel,QSizePolicy
+from PySide6.QtWidgets import QWidget,QLabel,QSizePolicy,QVBoxLayout,QProgressBar
 INK=QColor('#14120a');CREAM=QColor('#fff2ce');YELLOW=QColor('#ffd43f')
 
 def pose_for(remaining):
@@ -29,7 +29,7 @@ class VaultGauge(QWidget):
         super().__init__(parent);self.remaining=None
         policy=QSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred);policy.setHeightForWidth(True);self.setSizePolicy(policy);self.setMinimumHeight(190)
         self.number=QLabel('—',self);self.number.setObjectName('number');self.number.setStyleSheet('font-size:34px;font-weight:700;color:#244b7c;')
-        self.unit=QLabel('% übrig',self);self.unit.setStyleSheet('font-size:11px;color:#625b48;')
+        self.unit=QLabel('',self);self.unit.hide()
     def sizeHint(self):return QSize(300,205)
     def heightForWidth(self,width):return round(width*2/3)
     @property
@@ -40,7 +40,7 @@ class VaultGauge(QWidget):
     def clearValue(self):
         if self.remaining is not None:self.remaining=None;self.update()
     def resizeEvent(self,event):
-        h=self.width()*2/3;x=round(self.width()*.746)
+        h=self.width()*2/3;x=round(self.width()*.69)
         top=min(round(h*.70),self.height()-64)
         self.number.setGeometry(x,top,self.width()-x,42)
         self.unit.setGeometry(x+2,top+40,self.width()-x,20)
@@ -60,3 +60,15 @@ class VaultGauge(QWidget):
                 clip=QPainterPath();clip.addEllipse(circle);p.save();p.setClipPath(clip);p.setBrush(YELLOW);p.drawRect(QRectF(cx-55,270,110*fraction,110));p.restore()
             p.setPen(QPen(INK,12));p.setBrush(Qt.NoBrush);p.drawEllipse(circle)
         p.restore();p.end()
+
+
+class ClassicGauge(QWidget):
+    """Quiet alternative with a large percentage and a conventional bar."""
+    def __init__(self,parent=None):
+        super().__init__(parent)
+        box=QVBoxLayout(self);box.setContentsMargins(0,0,0,0);box.addStretch()
+        self.number=QLabel('—');self.number.setStyleSheet('font-size:64px;font-weight:650;color:#244b7c;');self.number.setAlignment(Qt.AlignCenter)
+        self.unit=QLabel('');self.unit.hide();box.addWidget(self.number)
+        self.progress=QProgressBar();self.progress.setRange(0,1000);self.progress.setTextVisible(False);self.progress.setStyleSheet('QProgressBar::chunk { background:#294e83; }');box.addWidget(self.progress);box.addStretch()
+    def setValue(self,value):self.progress.setValue(value)
+    def clearValue(self):self.progress.setValue(0)

@@ -30,6 +30,12 @@ class DesktopTests(unittest.TestCase):
   config=defaults();a=new_account('claude','Neu');config['accounts'].append(a);config['selected']['claude']=a['id'];self.assertEqual(validate(config)['selected']['claude'],'claude-default')
   a['ready']=True;self.assertEqual(validate(config)['selected']['claude'],a['id'])
   config['selected']['codex']=a['id'];self.assertEqual(validate(config)['selected']['codex'],'codex-default')
+ def test_design_survives_reload_and_unknown_design_uses_default(self):
+  config=defaults();config['design']='classic';save_config(config);self.assertEqual(load_config()['design'],'classic')
+  self.assertEqual(validate({'design':'unknown'})['design'],'vaultboy')
+ def test_selected_design_is_transmitted_to_device(self):
+  states={p:{'id':p,'status':'ok','windows':[]} for p in ('codex','claude')}
+  self.assertEqual(display_payload(states,design='classic')['design'],'classic')
  def test_pause_marks_data_without_overwriting_values(self):
   states={p:{'id':p,'status':'ok','fetched':int(time.time()),'windows':[{'label':'WOCHE','used':49}]} for p in ('codex','claude')}
   result=display_payload(states,paused=True)['providers'][0]

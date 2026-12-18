@@ -11,11 +11,11 @@ import time
 from PySide6.QtCore import Qt, QTimer, Signal, QObject, QEvent
 from PySide6.QtGui import QIcon, QPainter, QColor, QPixmap, QFont, QPalette
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButton,QComboBox,
-    QFrame,QVBoxLayout,QHBoxLayout,QDialog,QLineEdit,QFormLayout,QMessageBox,QProgressBar)
+    QFrame,QVBoxLayout,QHBoxLayout,QDialog,QLineEdit,QFormLayout,QMessageBox,QProgressBar,QStackedWidget)
 from PySide6.QtNetwork import QLocalServer,QLocalSocket
 from settings import data_dir,load_config,save_config,read_json,new_account
 from providers import UsageError,login_command
-from vault_gauge import VaultGauge
+from vault_gauge import VaultGauge,ClassicGauge
 
 STYLE='''
 QWidget { color:#201f17; font-size:13px; }
@@ -112,14 +112,16 @@ class ProviderCard(QFrame):
     def __init__(self,provider,parent):
         super().__init__();self.setObjectName('card');self.provider=provider;self.main=parent;self.accent='#087d6e' if provider=='codex' else '#bb6b42';self.account_ids=[]
         box=QVBoxLayout(self);box.setContentsMargins(23,22,23,20);box.setSpacing(10)
-        head=QHBoxLayout();head.addWidget(label('Codex' if provider=='codex' else 'Claude','provider'));head.addStretch();self.plan=label('','plan');head.addWidget(self.plan);box.addLayout(head)
+        head=QHBoxLayout();head.addWidget(label('Codex' if provider=='codex' else 'Claude','provider'));head.addStretch();self.status=label('●');self.status.setStyleSheet('font-size:18px;color:#c73838;');head.addWidget(self.status);box.addLayout(head)
         self.accounts=QComboBox();self.accounts.setObjectName('account');self.accounts.currentIndexChanged.connect(self.select_account);box.addWidget(self.accounts)
         box.addSpacing(9);self.window=label('Kontingent','muted');box.addWidget(self.window)
-        self.bar=VaultGauge();self.number=self.bar.number;self.free=self.bar.unit;box.addWidget(self.bar)
-        details=QHBoxLayout();self.used=label('','muted');self.reset=label('','muted');details.addWidget(self.used);details.addStretch();details.addWidget(self.reset);box.addLayout(details)
+        self.gauges=[VaultGauge(),ClassicGauge()];self.stack=QStackedWidget()
+        for gauge in self.gauges:self.stack.addWidget(gauge)
+        self.bar=self.gauges[0];self.number=self.bar.number;self.free=self.bar.unit;box.addWidget(self.stack,1)
+        details=QHBoxLayout();self.reset=label('','muted');details.addWidget(self.reset);box.addLayout(details)
         box.addSpacing(9);second=QHBoxLayout();self.second_label=label('','muted');self.second_value=label('');second.addWidget(self.second_label);second.addStretch();second.addWidget(self.second_value);box.addLayout(second)
-        self.second_reset=label('','muted');box.addWidget(self.second_reset,0,Qt.AlignRight);box.addStretch()
-        bottom=QHBoxLayout();self.age=label('Wird geladen …','muted');bottom.addWidget(self.age);bottom.addStretch();self.login=QPushButton('Anmelden');self.login.clicked.connect(self.reauthenticate);self.login.hide();bottom.addWidget(self.login);box.addLayout(bottom)
+        box.addStretch()
+        bottom=QHBoxLayout();bottom.addStretch();self.login=QPushButton('Anmelden');self.login.clicked.connect(self.reauthenticate);self.login.hide();bottom.addWidget(self.login);box.addLayout(bottom)
     def select_account(self,index):
         if index<0 or index>=len(self.account_ids):return
         config=load_config();key=self.account_ids[index]
@@ -131,20 +133,22 @@ class ProviderCard(QFrame):
         self.accounts.blockSignals(True)
         if ids!=self.account_ids or [self.accounts.itemText(i) for i in range(self.accounts.count())]!=labels:
             self.accounts.clear();self.accounts.addItems(labels);self.account_ids=ids
-        selected=config['selected'][self.provider];self.accounts.setCurrentIndex(ids.index(selected) if selected in ids else 0);self.accounts.blockSignals(False)
+        selected=config['selected'][self.provider];self.accounts.setCurrentIndex(ids.index(selected) if selected in ids else 0);self.accounts.blockSignals(False);self.accounts.setVisible(len(accounts)>1)
+        index=0 if config['design']=='vaultboy' else 1;self.stack.setCurrentIndex(index);self.bar=self.gauges[index];self.number=self.bar.number;self.free=self.bar.unit
         entries={p.get('account'):p for p in state.get('accounts',[])};data=entries.get(selected)
         if data is None and selected==self.provider+'-default':data=next((p for p in state.get('providers',[]) if p.get('id')==self.provider),{})
-        data=data or {};windows=data.get('windows',[]);self.plan.setText(str(data.get('plan','')).capitalize());self.plan.setVisible(bool(data.get('plan')))
+        data=data or {};windows=data.get('windows',[])
         if windows:
-            w=windows[0];left=max(0,min(100,100-w['used']));self.number.setText(str(round(left)));self.free.show();self.bar.setValue(round(left*10));self.window.setText(w.get('label','Kontingent').capitalize());self.used.setText(f"{w['used']:g} % verbraucht");self.reset.setText('Reset '+reset_text(w.get('resets')))
-        else:self.number.setText('—');self.free.hide();self.bar.clearValue();self.used.clear();self.reset.clear()
+            w=windows[0];left=max(0,min(100,100-w['used']));self.number.setText(str(round(left))+'%');self.bar.setValue(round(left*10));self.window.setText(w.get('label','Kontingent').capitalize());self.reset.setText('Reset '+reset_text(w.get('resets')))
+        else:self.number.setText('—');self.bar.clearValue();self.reset.clear()
         self.second_label.setText(windows[1].get('label','').capitalize() if len(windows)>1 else '')
-        self.second_value.setText(f"{100-windows[1]['used']:g} % übrig" if len(windows)>1 else '')
-        self.second_reset.setText('Reset '+reset_text(windows[1].get('resets')) if len(windows)>1 else '')
-        stale=data.get('status') not in ('ok','paused') or time.time()-data.get('fetched',0)>max(180,config['interval']*2)
-        age=max(0,int(time.time()-data.get('fetched',time.time())))
-        text='Pausiert' if config['paused'] else 'Anmeldung erforderlich' if not windows else 'Alter Stand' if stale else 'Gerade aktualisiert' if age<60 else f'Vor {age//60} Min. aktualisiert'
-        self.age.setText(text);self.age.setToolTip(data.get('error',''));self.login.setVisible(not windows and bool(data.get('error')))
+        self.second_value.setText(f"{100-windows[1]['used']:g}%" if len(windows)>1 else '')
+        self.second_value.setToolTip('Reset '+reset_text(windows[1].get('resets')) if len(windows)>1 else '')
+        alive=time.time()-state.get('service',{}).get('written',0)<30
+        current=bool(windows) and alive and not config['paused'] and data.get('status')=='ok' and time.time()-data.get('fetched',0)<=max(180,config['interval']*2) and not any(w.get('resets') and w['resets']<=time.time() for w in windows)
+        self.status.setStyleSheet('font-size:18px;color:'+('#219653' if current else '#c73838')+';')
+        self.status.setToolTip('Aktuell' if current else 'Pausiert' if config['paused'] else data.get('error') or 'Keine aktuellen Daten')
+        self.login.setVisible(not windows and bool(data.get('error')))
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -157,7 +161,11 @@ class MainWindow(QMainWindow):
         controls=QHBoxLayout();self.pause=QPushButton('Pausieren');self.pause.clicked.connect(self.toggle_pause);controls.addWidget(self.pause);self.refresh=QPushButton('Aktualisieren');self.refresh.clicked.connect(self.manual_refresh);controls.addWidget(self.refresh);controls.addStretch();controls.addWidget(label('Update','muted'));self.interval=QComboBox()
         for seconds,text in [(60,'1 Minute'),(120,'2 Minuten'),(300,'5 Minuten'),(600,'10 Minuten'),(900,'15 Minuten')]:self.interval.addItem(text,seconds)
         self.interval.currentIndexChanged.connect(self.interval_changed);controls.addWidget(self.interval);box.addLayout(controls)
+        appearance=QHBoxLayout();appearance.addWidget(label('Design','muted'));self.design=QComboBox();self.design.addItem('Vault Boy','vaultboy');self.design.addItem('Klassisch','classic');self.design.currentIndexChanged.connect(self.design_changed);appearance.addWidget(self.design);appearance.addStretch();box.addLayout(appearance)
         self.timer=QTimer(self);self.timer.timeout.connect(self.update_state);self.timer.start(800);self.update_state()
+    def design_changed(self,index):
+        if index<0:return
+        config=load_config();config['design']=self.design.itemData(index);save_config(config);self.update_state()
     def toggle_pause(self):
         config=load_config();config['paused']=not config['paused'];save_config(config);self.update_state()
     def manual_refresh(self):
@@ -170,6 +178,7 @@ class MainWindow(QMainWindow):
         config=load_config();state=read_json(data_dir()/'state.json',{});service=state.get('service',{});alive=time.time()-service.get('written',0)<30
         self.usb.setText('● Display verbunden' if alive and service.get('usb') else '● Kein Display' if alive else '● Startet …');self.usb.setStyleSheet('color:#087d6e;' if alive and service.get('usb') else 'color:#756f5d;')
         self.pause.setText('Fortsetzen' if config['paused'] else 'Pausieren');self.refresh.setEnabled(not config['paused']);self.interval.blockSignals(True);self.interval.setCurrentIndex(self.interval.findData(config['interval']));self.interval.blockSignals(False)
+        self.design.blockSignals(True);self.design.setCurrentIndex(self.design.findData(config['design']));self.design.blockSignals(False)
         for card in self.cards:card.update_state(config,state)
     def event(self,event):
         if event.type()==QEvent.Type.ApplicationActivate:self.showNormal();self.raise_()
