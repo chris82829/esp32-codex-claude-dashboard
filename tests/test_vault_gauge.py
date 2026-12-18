@@ -11,4 +11,14 @@ class VaultGaugeTests(unittest.TestCase):
   self.assertEqual(sum(point_fill(None,i) for i in range(6)),0)
  def test_invalid_quota_is_rejected(self):
   with self.assertRaises(ValueError):pose_for(float('nan'))
+class BackgroundMaskTests(unittest.TestCase):
+ def test_edge_background_is_transparent_but_enclosed_white_is_preserved(self):
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'packaging'))
+  from build_artwork import background_alpha
+  from PySide6.QtGui import QImage,QColor
+  image=QImage(7,7,QImage.Format_RGB32);image.fill(QColor('white'))
+  for y in range(2,5):
+   for x in range(2,5):image.setPixelColor(x,y,QColor('black'))
+  image.setPixelColor(3,3,QColor('white'));mask=background_alpha(image)
+  self.assertEqual(mask[0],0);self.assertEqual(mask[3*7+3],255);self.assertEqual(mask[2*7+2],255)
 if __name__=='__main__':unittest.main()

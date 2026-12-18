@@ -32,7 +32,7 @@ def reset_label(epoch):
     weekdays=['Mo','Di','Mi','Do','Fr','Sa','So']
     return weekdays[when.weekday()]+' '+when.strftime('%H:%M')
 
-def display_payload(states, paused=False, stale_after=180, design="vaultboy"):
+def display_payload(states, paused=False, stale_after=180, design="vaultboy", esp_background="auto"):
     providers=[]
     now=int(time.time())
     for key in ('codex','claude'):
@@ -47,7 +47,7 @@ def display_payload(states, paused=False, stale_after=180, design="vaultboy"):
             p['status']='stale'
         if paused:p['status']='paused'
         providers.append(p)
-    return {'v':1,'now':now,'staleAfter':stale_after,'design':design,'providers':providers}
+    return {'v':1,'now':now,'staleAfter':stale_after,'design':design,'background':esp_background,'providers':providers}
 
 def run(args):
     folder=data_dir();folder.mkdir(parents=True,exist_ok=True)
@@ -84,7 +84,7 @@ def run(args):
         return result
     def write_state():
         nonlocal last_state
-        payload=display_payload(selected_states(),config['paused'],max(180,config['interval']*2),config['design'])
+        payload=display_payload(selected_states(),config['paused'],max(180,config['interval']*2),config['design'],config['esp_background'])
         payload['accounts']=[dict(states.get(a['id'],dict(id=a['provider'],status='error',windows=[])),account=a['id'],label=a['label']) for a in config['accounts'] if a['ready']]
         payload['service']={'paused':config['paused'],'interval':config['interval'],'usb':bool(s and time.monotonic()-last_ack<30),'port':s.port if s else None,'written':int(time.time())}
         atomic_json(folder/'state.json',payload);last_state=time.monotonic()
@@ -141,7 +141,7 @@ def run(args):
                 if s:
                     try:
                         if now-last_sent>=10:
-                            s.write((json.dumps(display_payload(selected_states(),paused,max(180,config['interval']*2),config['design']),ensure_ascii=True,separators=(',',':'))+'\n').encode());last_sent=now
+                            s.write((json.dumps(display_payload(selected_states(),paused,max(180,config['interval']*2),config['design'],config['esp_background']),ensure_ascii=True,separators=(',',':'))+'\n').encode());last_sent=now
                         chunk=s.read(min(s.in_waiting or 1,4096))
                         if chunk:buffer+=chunk
                         while b'\n' in buffer:

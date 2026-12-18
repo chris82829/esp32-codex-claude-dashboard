@@ -7,11 +7,11 @@
 TFT_eSPI tft;TFT_eSprite frame(&tft);Preferences prefs;
 struct Window{String label,reset;float used=0;};
 struct Provider{String id,name,plan,status,error;int64_t fetched=0;Window windows[2];int count=0;} providers[2];
-int active=0;String input;uint32_t lastFrame=0,lastDraw=0,lastHello=0;int64_t hostNow=0;bool received=false;bool classic=false;int staleAfter=180;
+int active=0;String input;uint32_t lastFrame=0,lastDraw=0,lastHello=0;int64_t hostNow=0;bool received=false;bool classic=false;String background="auto";int staleAfter=180;
 DebouncedButton next(true),previous(true);
 const uint16_t BG=TFT_WHITE,INK=0x1081,MUTED=0x6B4C,TRACK=0xFFF3,RED=0xC922,BLUE=0x2A96,YELLOW=0xFEA8;
 String fit(String text,int width,int font=2){while(text.length()&&frame.textWidth(text,font)>width)text.remove(text.length()-1);return text;}
-void hello(){Serial.printf("{\"event\":\"ready\",\"firmware\":\"usage-2.3\",\"active\":%d}\n",active);}
+void hello(){Serial.printf("{\"event\":\"ready\",\"firmware\":\"usage-2.4\",\"active\":%d}\n",active);}
 int64_t nowEpoch(){return hostNow?hostNow+(millis()-lastFrame)/1000:0;}
 void drawQuotaPoints(float remaining,int originX,int originY,int imageWidth){
  const float scale=imageWidth/1536.0f;
@@ -28,12 +28,48 @@ void drawQuotaPoints(float remaining,int originX,int originY,int imageWidth){
  }
 }
 
-void drawArtwork(bool five,float remaining,int x,int y){
- const uint16_t* artwork;
- if(five)artwork=remaining>=67?vault_five_full:remaining>=34?vault_five_mid:vault_five_empty;
- else artwork=remaining>=67?vault_week_full:remaining>=34?vault_week_mid:vault_week_empty;
- int width=five?FIVE_WIDTH:VAULT_WIDTH,height=five?FIVE_HEIGHT:VAULT_HEIGHT;
- frame.setSwapBytes(true);frame.pushImage(x,y,width,height,artwork);frame.setSwapBytes(false);drawQuotaPoints(remaining,x,y,width);
+bool validBackground(String value){
+ if(value=="auto")return true;if(value.length()!=7||value[0]!='#')return false;
+ for(int i=1;i<7;i++)if(!isxdigit(value[i]))return false;return true;
+}
+uint16_t backgroundColor(){
+ if(background=="auto")return classic?0x0863:BG;
+ uint32_t rgb=strtoul(background.c_str()+1,nullptr,16);return tft.color565(rgb>>16,(rgb>>8)&255,rgb&255);
+}
+bool isDark(uint16_t color){
+ int r=((color>>11)&31)*255/31,g=((color>>5)&63)*255/63,b=(color&31)*255/31;
+ return 299*r+587*g+114*b<140000;
+}
+uint16_t blend(uint16_t color,uint16_t bg,int alpha){
+ if(alpha==0)return bg;if(alpha==255)return color;
+ int r=(((color>>11)&31)*alpha+((bg>>11)&31)*(255-alpha)+127)/255;
+ int g=(((color>>5)&63)*alpha+((bg>>5)&63)*(255-alpha)+127)/255;
+ int b=((color&31)*alpha+(bg&31)*(255-alpha)+127)/255;
+ return (r<<11)|(g<<5)|b;
+}
+void drawArtwork(bool five,float remaining,int x,int y,uint16_t bg,bool dark){
+ const uint16_t* artwork;const uint8_t* alpha;
+ if(five){
+  artwork=remaining>=67?vault_five_full:remaining>=34?vault_five_mid:vault_five_empty;
+  alpha=remaining>=67?vault_five_full_alpha:remaining>=34?vault_five_mid_alpha:vault_five_empty_alpha;
+ }else{
+  artwork=remaining>=67?vault_week_full:remaining>=34?vault_week_mid:vault_week_empty;
+  alpha=remaining>=67?vault_week_full_alpha:remaining>=34?vault_week_mid_alpha:vault_week_empty_alpha;
+ }
+ int width=five?FIVE_WIDTH:VAULT_WIDTH,height=five?FIVE_HEIGHT:VAULT_HEIGHT;uint16_t line[VAULT_WIDTH];frame.setSwapBytes(true);
+ for(int py=0;py<height;py++){
+  for(int px=0;px<width;px++){
+   int at=py*width+px,opacity=pgm_read_byte(alpha+at);uint16_t color=pgm_read_word(artwork+at);
+   // Embedded lettering above the meter remains readable on dark backgrounds.
+   if(dark&&opacity&&px*1536/width>850&&py*1024/height<220){
+    int r=((color>>11)&31)*255/31,g=((color>>5)&63)*255/63,b=(color&31)*255/31;
+    if(max(r,max(g,b))-min(r,min(g,b))<28){opacity=opacity*(255-min(r,min(g,b)))/255;color=TFT_WHITE;}
+   }
+   line[px]=blend(color,bg,opacity);
+  }
+  frame.pushImage(x,y+py,width,1,line);
+ }
+ frame.setSwapBytes(false);drawQuotaPoints(remaining,x,y,width);
 }
 
 String resetTime(String text){
@@ -42,7 +78,7 @@ String resetTime(String text){
  return "--:--";
 }
 void draw(){
- auto &p=providers[active];uint16_t bg=classic?0x0863:BG,fg=classic?TFT_WHITE:INK,accent=classic?0x97B7:BLUE;
+ auto &p=providers[active];uint16_t bg=backgroundColor();bool dark=isDark(bg);uint16_t fg=dark?TFT_WHITE:INK,accent=dark?0x97B7:BLUE;
  frame.fillSprite(bg);
  bool current=received&&p.count&&p.status=="ok"&&millis()-lastFrame<25000&&nowEpoch()-p.fetched<=staleAfter;
  if(!received){frame.setTextColor(fg,bg);frame.drawString("USB-Dashboard starten",12,60,2);}
@@ -63,15 +99,15 @@ void draw(){
     if(p.windows[i].label=="5 STUNDEN"||p.windows[i].label=="5 Stunden")fiveHour=i;
    }
    if(weekly>=0){
-    auto &week=p.windows[weekly];drawArtwork(false,constrain(100-week.used,0.0f,100.0f),0,18);
-    if(active==0){frame.setTextColor(MUTED,bg);frame.drawRightString("Reset "+week.reset,314,158,1);}
+    auto &week=p.windows[weekly];drawArtwork(false,constrain(100-week.used,0.0f,100.0f),0,18,bg,dark);
+    if(active==0){frame.setTextColor(dark?0xAD55:MUTED,bg);frame.drawRightString("Reset "+week.reset,314,158,1);}
    }
-   if(active==1&&fiveHour>=0)drawArtwork(true,constrain(100-p.windows[fiveHour].used,0.0f,100.0f),194,86);
+   if(active==1&&fiveHour>=0)drawArtwork(true,constrain(100-p.windows[fiveHour].used,0.0f,100.0f),194,86,bg,dark);
   }
  }
  frame.setTextColor(accent,bg);frame.drawString(active?"CLAUDE":"CODEX",6,1,2);
  frame.fillCircle(308,9,4,current?0x24A6:RED);
- frame.drawFastHLine(0,18,320,classic?0x2147:INK);frame.pushSprite(0,0);
+ frame.drawFastHLine(0,18,320,dark?0x630C:INK);frame.pushSprite(0,0);
 }
 
 void screenshot(){
@@ -95,13 +131,14 @@ void handleLine(){
    auto &out=p.windows[p.count++];out.used=used;out.label=String(w["label"]|"LIMIT").substring(0,24);out.reset=String(w["resetText"]|"Reset unbekannt").substring(0,25);
   }
  }
+ String requested=j["background"]|"auto";if(validBackground(requested)&&requested!=background){background=requested;prefs.putString("background",background);}
  classic=String(j["design"]|"vaultboy")=="classic";for(int i=0;i<2;i++)providers[i]=incoming[i];staleAfter=constrain(j["staleAfter"]|180,60,3600);hostNow=j["now"]|int64_t(0);lastFrame=millis();received=true;draw();
- Serial.printf("{\"event\":\"applied\",\"firmware\":\"usage-2.3\",\"active\":%d,\"windows\":%d,\"free\":%d,\"codexWindows\":%d,\"claudeWindows\":%d}\n",active,providers[active].count,providers[active].count?int(roundf(100-providers[active].windows[0].used)):-1,providers[0].count,providers[1].count);
+ Serial.printf("{\"event\":\"applied\",\"firmware\":\"usage-2.4\",\"active\":%d,\"windows\":%d,\"free\":%d,\"codexWindows\":%d,\"claudeWindows\":%d}\n",active,providers[active].count,providers[active].count?int(roundf(100-providers[active].windows[0].used)):-1,providers[0].count,providers[1].count);
 }
 void setup(){
  pinMode(15,OUTPUT);digitalWrite(15,HIGH);pinMode(0,INPUT_PULLUP);pinMode(14,INPUT_PULLUP);Serial.setRxBufferSize(16384);Serial.begin(115200);
  tft.init();tft.setRotation(3);tft.fillScreen(BG);frame.setColorDepth(16);frame.setAttribute(PSRAM_ENABLE,true);frame.createSprite(320,170);
- prefs.begin("ai-usage",false);active=constrain(prefs.getInt("active",0),0,1);input.reserve(4096);draw();hello();
+ prefs.begin("ai-usage",false);background=prefs.getString("background","auto");if(!validBackground(background))background="auto";active=constrain(prefs.getInt("active",0),0,1);input.reserve(4096);draw();hello();
 }
 void loop(){
  while(Serial.available()){

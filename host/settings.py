@@ -18,7 +18,7 @@ def data_dir():
     return Path(os.getenv('XDG_STATE_HOME',str(Path.home()/'.local/state')))/'usb-ai-dashboard'
 
 def defaults():
-    return {'version':2,'design':'vaultboy','paused':False,'interval':120,'refresh':0,'accounts':[
+    return {'version':2,'design':'vaultboy','esp_background':'auto','paused':False,'interval':120,'refresh':0,'accounts':[
         {'id':'codex-default','provider':'codex','label':'Standard','default':True,'ready':True},
         {'id':'claude-default','provider':'claude','label':'Standard','default':True,'ready':True}],
         'selected':{'codex':'codex-default','claude':'claude-default'}}
@@ -42,6 +42,9 @@ def validate(value):
     if not isinstance(value,dict):return d
     d['paused']=value.get('paused') is True
     if value.get('design') in ('vaultboy','classic'):d['design']=value['design']
+    color=value.get('esp_background')
+    if color=='auto':d['esp_background']='auto'
+    elif isinstance(color,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',color):d['esp_background']=color.lower()
     interval=value.get('interval')
     if type(interval) is int and interval in INTERVALS:d['interval']=interval
     refresh=value.get('refresh')

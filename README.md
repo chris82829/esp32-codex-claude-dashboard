@@ -20,6 +20,12 @@ Ein minimalistisches Dashboard für die verbleibenden **Codex- und Claude-Abo-Ko
 
 Im Dashboard unter **Design** zwischen **Vault Boy** und **Klassisch** wechseln. Die Auswahl wird gespeichert und direkt an das ESP32 übertragen.
 
+Unter **ESP-Hintergrund** eine beliebige Farbe auswählen. **↺** stellt die Standardfarbe des Designs wieder her. Die Farbe wird am Rechner und auf dem ESP gespeichert; auch die weißen Bildhintergründe passen sich an. Beschriftung und Statusleiste bleiben auf hellen und dunklen Farben lesbar. Die Desktop-Karten behalten ihr eigenes Design.
+
+![ESP32 mit dunklem Hintergrund](docs/screenshots/esp32-dark.png)
+
+![ESP32 mit cremefarbenem Hintergrund](docs/screenshots/esp32-cream.png)
+
 Ein einzelner Statuspunkt bedeutet **grün: aktuell**, **rot: pausiert, veraltet oder keine aktuellen Daten**. Die Kontoauswahl erscheint nur, wenn beim Anbieter mehrere Konten vorhanden sind.
 
 Vault-Boy-Figur und eine Leiste mit **sechs Punkten** zeigen das verbleibende Kontingent. Die Punkte werden inklusive Teilfüllungen dynamisch gezeichnet; die Prozentwerte stehen in den kompakten Limit-Zeilen. Im Vault-Boy-Design gibt es keine große Prozentzahl.

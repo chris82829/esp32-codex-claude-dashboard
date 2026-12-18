@@ -11,7 +11,7 @@ import time
 from PySide6.QtCore import Qt, QTimer, Signal, QObject, QEvent
 from PySide6.QtGui import QIcon, QPainter, QColor, QPixmap, QFont, QPalette
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButton,QComboBox,
-    QFrame,QVBoxLayout,QHBoxLayout,QDialog,QLineEdit,QFormLayout,QMessageBox,QProgressBar,QStackedWidget)
+    QFrame,QVBoxLayout,QHBoxLayout,QDialog,QLineEdit,QFormLayout,QMessageBox,QProgressBar,QStackedWidget,QColorDialog)
 from PySide6.QtNetwork import QLocalServer,QLocalSocket
 from settings import data_dir,load_config,save_config,read_json,new_account
 from providers import UsageError,login_command
@@ -186,8 +186,15 @@ class MainWindow(QMainWindow):
         controls=QHBoxLayout();self.pause=QPushButton('Pausieren');self.pause.clicked.connect(self.toggle_pause);controls.addWidget(self.pause);self.refresh=QPushButton('Aktualisieren');self.refresh.clicked.connect(self.manual_refresh);controls.addWidget(self.refresh);controls.addStretch();controls.addWidget(label('Update','muted'));self.interval=QComboBox()
         for seconds,text in [(60,'1 Minute'),(120,'2 Minuten'),(300,'5 Minuten'),(600,'10 Minuten'),(900,'15 Minuten')]:self.interval.addItem(text,seconds)
         self.interval.currentIndexChanged.connect(self.interval_changed);controls.addWidget(self.interval);box.addLayout(controls)
-        appearance=QHBoxLayout();appearance.addWidget(label('Design','muted'));self.design=QComboBox();self.design.addItem('Vault Boy','vaultboy');self.design.addItem('Klassisch','classic');self.design.currentIndexChanged.connect(self.design_changed);appearance.addWidget(self.design);appearance.addStretch();box.addLayout(appearance)
+        appearance=QHBoxLayout();appearance.addWidget(label('Design','muted'));self.design=QComboBox();self.design.addItem('Vault Boy','vaultboy');self.design.addItem('Klassisch','classic');self.design.currentIndexChanged.connect(self.design_changed);appearance.addWidget(self.design);appearance.addStretch();appearance.addWidget(label('ESP-Hintergrund','muted'));self.background=QPushButton('Standard');self.background.clicked.connect(self.choose_background);appearance.addWidget(self.background);self.background_reset=QPushButton('↺');self.background_reset.setToolTip('Standardfarbe des Designs wiederherstellen');self.background_reset.clicked.connect(lambda:self.set_background('auto'));appearance.addWidget(self.background_reset);box.addLayout(appearance)
         self.timer=QTimer(self);self.timer.timeout.connect(self.update_state);self.timer.start(800);self.update_state()
+    def set_background(self,color):
+        config=load_config();config['esp_background']=color;save_config(config);self.update_state()
+    def choose_background(self):
+        config=load_config();color=config['esp_background']
+        if color=='auto':color='#081018' if config['design']=='classic' else '#ffffff'
+        chosen=QColorDialog.getColor(QColor(color),self,'ESP-Hintergrundfarbe')
+        if chosen.isValid():self.set_background(chosen.name())
     def design_changed(self,index):
         if index<0:return
         config=load_config();config['design']=self.design.itemData(index);save_config(config);self.update_state()
@@ -203,6 +210,9 @@ class MainWindow(QMainWindow):
         config=load_config();state=read_json(data_dir()/'state.json',{});service=state.get('service',{});alive=time.time()-service.get('written',0)<30
         self.usb.setText('● Display verbunden' if alive and service.get('usb') else '● Kein Display' if alive else '● Startet …');self.usb.setStyleSheet('color:#087d6e;' if alive and service.get('usb') else 'color:#756f5d;')
         self.pause.setText('Fortsetzen' if config['paused'] else 'Pausieren');self.refresh.setEnabled(not config['paused']);self.interval.blockSignals(True);self.interval.setCurrentIndex(self.interval.findData(config['interval']));self.interval.blockSignals(False)
+        color=config['esp_background'];self.background.setText('Standard' if color=='auto' else color.upper());self.background_reset.setEnabled(color!='auto')
+        preview=('#081018' if config['design']=='classic' else '#ffffff') if color=='auto' else color
+        ink='#ffffff' if QColor(preview).lightnessF()<.5 else '#201f17';self.background.setStyleSheet('background:'+preview+';color:'+ink+';');self.background.setToolTip('Hintergrundfarbe für das angeschlossene ESP-Display')
         self.design.blockSignals(True);self.design.setCurrentIndex(self.design.findData(config['design']));self.design.blockSignals(False)
         for card in self.cards:card.update_state(config,state)
     def event(self,event):

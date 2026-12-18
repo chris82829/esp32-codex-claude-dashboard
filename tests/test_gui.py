@@ -59,6 +59,13 @@ class GuiTests(unittest.TestCase):
   self.assertEqual(card.bar.remaining,10);self.assertEqual(card.bar.five_remaining,95);self.assertEqual(card.bar.provider,'claude')
   self.assertTrue(card.reset.isHidden());self.assertTrue(card.window.isHidden());self.assertTrue(card.second_label.isHidden())
   self.window.design.setCurrentIndex(self.window.design.findData('classic'));self.assertFalse(card.reset.isHidden())
+ def test_background_picker_saves_cancel_keeps_and_reset_restores(self):
+  from PySide6.QtGui import QColor
+  with patch('app_gui.QColorDialog.getColor',return_value=QColor('#123456')):QTest.mouseClick(self.window.background,Qt.LeftButton)
+  self.assertEqual(load_config()['esp_background'],'#123456')
+  with patch('app_gui.QColorDialog.getColor',return_value=QColor()):QTest.mouseClick(self.window.background,Qt.LeftButton)
+  self.assertEqual(load_config()['esp_background'],'#123456')
+  QTest.mouseClick(self.window.background_reset,Qt.LeftButton);self.assertEqual(load_config()['esp_background'],'auto')
  def test_add_dialog_has_both_providers_and_no_password_field(self):
   dialog=LoginDialog(self.window);self.assertEqual([dialog.provider.itemData(i) for i in range(2)],['codex','claude']);self.assertEqual(dialog.name.maxLength(),36);dialog.reject()
 if __name__=='__main__':unittest.main()

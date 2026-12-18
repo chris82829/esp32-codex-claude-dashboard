@@ -36,6 +36,11 @@ class DesktopTests(unittest.TestCase):
  def test_selected_design_is_transmitted_to_device(self):
   states={p:{'id':p,'status':'ok','windows':[]} for p in ('codex','claude')}
   self.assertEqual(display_payload(states,design='classic')['design'],'classic')
+ def test_background_is_validated_persisted_and_transmitted(self):
+  config=defaults();config['esp_background']='#AABBCC';save_config(config);self.assertEqual(load_config()['esp_background'],'#aabbcc')
+  for invalid in ['red','#fff','#1234567','../private',12,None]:self.assertEqual(validate({'esp_background':invalid})['esp_background'],'auto')
+  states={p:{'id':p,'status':'ok','windows':[]} for p in ('codex','claude')}
+  self.assertEqual(display_payload(states,esp_background=load_config()['esp_background'])['background'],'#aabbcc')
  def test_pause_marks_data_without_overwriting_values(self):
   states={p:{'id':p,'status':'ok','fetched':int(time.time()),'windows':[{'label':'WOCHE','used':49}]} for p in ('codex','claude')}
   result=display_payload(states,paused=True)['providers'][0]
