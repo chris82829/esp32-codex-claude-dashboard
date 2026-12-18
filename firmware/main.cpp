@@ -49,20 +49,21 @@ void draw(){
    frame.setTextColor(fg,bg);frame.drawString("Reset "+resetTime(w.reset),12,143,2);
    if(p.count>1)frame.drawRightString("Woche "+String(int(roundf(100-p.windows[1].used)))+"%",308,143,2);
   }else{
-   const uint16_t* artwork=remaining>=67?vault_full:remaining>=34?vault_mid:vault_empty;
-   frame.setSwapBytes(true);frame.pushImage(0,18,VAULT_WIDTH,VAULT_HEIGHT,artwork);frame.setSwapBytes(false);drawQuotaPoints(remaining);
-   frame.setTextColor(INK,bg);
-   if(active==0){
-    frame.drawRightString(fit(w.label,116,2),314,72,2);
-    frame.drawString("Limit-Reset: "+w.reset,6,149,2);
-   }else{
-    String summary=w.label+" Limit zu "+String(left)+"% bis "+w.reset;
-    if(w.label=="5 STUNDEN"||w.label=="5 Stunden")summary="5 Stunden Limit zu "+String(left)+"% bis "+resetTime(w.reset);
-    frame.drawString(fit(summary,308,2),6,149,2);
+   int weekly=-1,fiveHour=-1;
+   for(int i=0;i<p.count;i++){
+    if(p.windows[i].label=="WOCHE")weekly=i;
+    if(p.windows[i].label=="5 STUNDEN"||p.windows[i].label=="5 Stunden")fiveHour=i;
    }
-   if(p.count>1){
-    auto &second=p.windows[1];frame.drawRightString("Woche "+String(int(roundf(100-second.used)))+"%",314,88,2);
-    frame.drawRightString(second.reset,314,110,2);
+   auto &artWindow=p.windows[weekly>=0?weekly:0];float weekRemaining=constrain(100-artWindow.used,0.0f,100.0f);
+   if(weekly>=0){
+   const uint16_t* artwork=weekRemaining>=67?vault_full:weekRemaining>=34?vault_mid:vault_empty;
+   frame.setSwapBytes(true);frame.pushImage(0,18,VAULT_WIDTH,VAULT_HEIGHT,artwork);frame.setSwapBytes(false);drawQuotaPoints(weekRemaining);
+   }
+   frame.setTextColor(INK,bg);
+   if(active==0)frame.drawString("Limit-Reset: "+artWindow.reset,6,149,2);
+   else if(fiveHour>=0){
+    auto &five=p.windows[fiveHour];String summary="5 Stunden Limit zu "+String(int(roundf(100-five.used)))+"% bis "+resetTime(five.reset);
+    frame.drawString(fit(summary,308,2),6,149,2);
    }
   }
  }

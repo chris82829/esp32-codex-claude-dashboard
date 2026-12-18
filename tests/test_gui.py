@@ -47,6 +47,12 @@ class GuiTests(unittest.TestCase):
   self.assertEqual(text,'5 Stunden Limit zu 78% bis '+datetime.datetime.fromtimestamp(reset).astimezone().strftime('%H:%M'))
   self.assertIn('unbekannt',quota_summary({'label':'WOCHE','used':50}))
   self.assertIn('Limit-Reset:',self.window.cards[0].reset.text())
+ def test_vault_artwork_shows_weekly_quota_without_weekly_text(self):
+  self.state['accounts'][1]['windows']=[{'label':'5 STUNDEN','used':22},{'label':'WOCHE','used':72}]
+  atomic_json(data_dir()/'state.json',self.state);self.window.update_state();card=self.window.cards[1]
+  self.assertEqual(card.bar.remaining,28);self.assertEqual(card.window.text(),'');self.assertTrue(card.second_label.isHidden());self.assertIn('5 Stunden Limit zu 78%',card.reset.text())
+  self.state['accounts'][1]['windows']=self.state['accounts'][1]['windows'][:1];atomic_json(data_dir()/'state.json',self.state);self.window.update_state();self.assertIsNone(card.bar.remaining)
+  self.window.design.setCurrentIndex(self.window.design.findData('classic'));self.assertFalse(card.second_label.isHidden())
  def test_add_dialog_has_both_providers_and_no_password_field(self):
   dialog=LoginDialog(self.window);self.assertEqual([dialog.provider.itemData(i) for i in range(2)],['codex','claude']);self.assertEqual(dialog.name.maxLength(),36);dialog.reject()
 if __name__=='__main__':unittest.main()

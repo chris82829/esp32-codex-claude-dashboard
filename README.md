@@ -28,7 +28,7 @@ Vault-Boy-Figur und eine Leiste mit **sechs Punkten** zeigen das verbleibende Ko
 - **34–unter 67 % übrig:** nachdenkliche Figur.
 - **Unter 34 % übrig:** traurige Figur.
 
-Die Darstellung folgt dem primären Zeitfenster der jeweiligen Karte. Codex zeigt den Zeitpunkt des Limit-Resets. Claude zeigt beispielsweise **„5 Stunden Limit zu 78% bis 14:30“**; der Prozentwert bedeutet verbleibendes Kontingent. Ein zusätzliches Wochenlimit bleibt separat sichtbar.
+Im Vault-Boy-Design zeigen Figur und Punkte ausschließlich das Wochenlimit. Fehlt dieses in den gelieferten Daten, bleibt die Figur in der App ausgegraut und wird auf dem ESP nicht angezeigt. Codex zeigt den Zeitpunkt des Limit-Resets. Claude zeigt beispielsweise **„5 Stunden Limit zu 78% bis 14:30“**; der Prozentwert bedeutet verbleibendes Kontingent. Das Wochenlimit wird in diesem Design nicht als Text ausgegeben. Im klassischen Design bleiben die Zahlen sichtbar.
 
 ![Drei Füllstände mit Beispieldaten](docs/screenshots/levels.png)
 
