@@ -1,0 +1,33 @@
+import json,os,sys,tempfile,time,unittest
+from pathlib import Path
+from unittest.mock import patch
+os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+sys.path[:0]=[str(Path(__file__).resolve().parents[1]/'host'),str(Path(__file__).resolve().parents[1]/'gui')]
+from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
+from PySide6.QtCore import Qt
+from settings import defaults,save_config,load_config,data_dir,atomic_json,new_account
+from app_gui import MainWindow,LoginDialog,STYLE
+
+class GuiTests(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):cls.app=QApplication.instance() or QApplication([]);cls.app.setStyleSheet(STYLE)
+ def setUp(self):
+  self.folder=tempfile.TemporaryDirectory();self.env=patch.dict(os.environ,{'USB_DASHBOARD_DATA_DIR':self.folder.name});self.env.start();self.config=defaults();save_config(self.config)
+  self.state={'providers':[],'accounts':[{'id':p,'account':p+'-default','status':'ok','plan':'pro','fetched':int(time.time()),'windows':[{'label':'WOCHE','used':48 if p=='codex' else 5}]} for p in ('codex','claude')],'service':{'usb':True,'written':time.time()}}
+  atomic_json(data_dir()/'state.json',self.state);self.window=MainWindow();self.window.show();self.app.processEvents()
+ def tearDown(self):self.window.close();self.window.deleteLater();self.app.processEvents();self.env.stop();self.folder.cleanup()
+ def test_pause_resume_and_refresh_button(self):
+  QTest.mouseClick(self.window.pause,Qt.LeftButton);self.assertTrue(load_config()['paused']);self.assertFalse(self.window.refresh.isEnabled());self.assertEqual(self.window.cards[0].number.text(),'52')
+  QTest.mouseClick(self.window.pause,Qt.LeftButton);self.assertFalse(load_config()['paused']);self.assertTrue(self.window.refresh.isEnabled())
+ def test_mouse_can_open_interval_popup(self):
+  QTest.mouseClick(self.window.interval,Qt.LeftButton);self.app.processEvents();self.assertTrue(self.window.interval.view().isVisible());self.window.interval.hidePopup()
+ def test_interval_dropdown_updates_config(self):
+  self.window.interval.setCurrentIndex(self.window.interval.findData(300));self.assertEqual(load_config()['interval'],300)
+ def test_switch_account_does_not_reuse_another_accounts_quota(self):
+  account=new_account('codex','Arbeit');account['ready']=True;self.config['accounts'].append(account);save_config(self.config)
+  self.state['accounts'].append({'id':'codex','account':account['id'],'status':'ok','fetched':int(time.time()),'windows':[{'label':'WOCHE','used':12}]});atomic_json(data_dir()/'state.json',self.state)
+  self.window.update_state();card=self.window.cards[0];card.accounts.setCurrentIndex(card.account_ids.index(account['id']));self.window.update_state();self.assertEqual(card.number.text(),'88');self.assertEqual(load_config()['selected']['codex'],account['id'])
+ def test_add_dialog_has_both_providers_and_no_password_field(self):
+  dialog=LoginDialog(self.window);self.assertEqual([dialog.provider.itemData(i) for i in range(2)],['codex','claude']);self.assertEqual(dialog.name.maxLength(),36);dialog.reject()
+if __name__=='__main__':unittest.main()

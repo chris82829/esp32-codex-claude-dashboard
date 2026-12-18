@@ -1,0 +1,23 @@
+# Local credentials and runtime data never belong in the repository.
+.venv/
+venv/
+.build/
+build/
+dist/
+__pycache__/
+*.py[cod]
+*.spec
+.DS_Store
+.pio/
+accounts/
+settings.json
+state.json
+device.json
+auth.json
+.credentials.json
+.env
+*.log
+backups/
+*.bin
+*.zip
+*.whl
