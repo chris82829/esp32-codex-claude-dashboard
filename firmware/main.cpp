@@ -11,14 +11,14 @@ int active=0;String input;uint32_t lastFrame=0,lastDraw=0,lastHello=0;int64_t ho
 DebouncedButton next(true),previous(true);
 const uint16_t BG=TFT_WHITE,INK=0x1081,MUTED=0x6B4C,TRACK=0xFFF3,RED=0xC922,BLUE=0x2A96,YELLOW=0xFEA8;
 String fit(String text,int width,int font=2){while(text.length()&&frame.textWidth(text,font)>width)text.remove(text.length()-1);return text;}
-void hello(){Serial.printf("{\"event\":\"ready\",\"firmware\":\"usage-2.2.1\",\"active\":%d}\n",active);}
+void hello(){Serial.printf("{\"event\":\"ready\",\"firmware\":\"usage-2.3\",\"active\":%d}\n",active);}
 int64_t nowEpoch(){return hostNow?hostNow+(millis()-lastFrame)/1000:0;}
-void drawQuotaPoints(float remaining){
- const float scale=VAULT_WIDTH/1536.0f;
- int x=roundf(644*scale),y=18+roundf(233*scale),width=roundf(864*scale),height=roundf(194*scale),radius=roundf(95*scale);
+void drawQuotaPoints(float remaining,int originX,int originY,int imageWidth){
+ const float scale=imageWidth/1536.0f;
+ int x=originX+roundf(644*scale),y=originY+roundf(233*scale),width=roundf(864*scale),height=roundf(194*scale),radius=roundf(95*scale);
  frame.fillRoundRect(x,y,width,height,radius,INK);frame.fillRoundRect(x+2,y+2,width-4,height-4,radius-2,TRACK);
  for(int i=0;i<6;i++){
-  int cx=roundf((749+i*132)*scale),cy=18+roundf(325*scale),r=roundf(49*scale);
+  int cx=originX+roundf((749+i*132)*scale),cy=originY+roundf(325*scale),r=roundf(49*scale);
   frame.fillCircle(cx,cy,r+2,INK);frame.fillCircle(cx,cy,r,TRACK);
   float fraction=constrain(remaining*6/100-i,0.0f,1.0f);int limit=cx-r+int(roundf((2*r+1)*fraction));
   for(int dy=-r;dy<=r;dy++){
@@ -26,6 +26,14 @@ void drawQuotaPoints(float remaining){
    if(right>=left)frame.drawFastHLine(left,cy+dy,right-left+1,YELLOW);
   }
  }
+}
+
+void drawArtwork(bool five,float remaining,int x,int y){
+ const uint16_t* artwork;
+ if(five)artwork=remaining>=67?vault_five_full:remaining>=34?vault_five_mid:vault_five_empty;
+ else artwork=remaining>=67?vault_week_full:remaining>=34?vault_week_mid:vault_week_empty;
+ int width=five?FIVE_WIDTH:VAULT_WIDTH,height=five?FIVE_HEIGHT:VAULT_HEIGHT;
+ frame.setSwapBytes(true);frame.pushImage(x,y,width,height,artwork);frame.setSwapBytes(false);drawQuotaPoints(remaining,x,y,width);
 }
 
 String resetTime(String text){
@@ -54,17 +62,11 @@ void draw(){
     if(p.windows[i].label=="WOCHE")weekly=i;
     if(p.windows[i].label=="5 STUNDEN"||p.windows[i].label=="5 Stunden")fiveHour=i;
    }
-   auto &artWindow=p.windows[weekly>=0?weekly:0];float weekRemaining=constrain(100-artWindow.used,0.0f,100.0f);
    if(weekly>=0){
-   const uint16_t* artwork=weekRemaining>=67?vault_full:weekRemaining>=34?vault_mid:vault_empty;
-   frame.setSwapBytes(true);frame.pushImage(0,18,VAULT_WIDTH,VAULT_HEIGHT,artwork);frame.setSwapBytes(false);drawQuotaPoints(weekRemaining);
+    auto &week=p.windows[weekly];drawArtwork(false,constrain(100-week.used,0.0f,100.0f),0,18);
+    if(active==0){frame.setTextColor(MUTED,bg);frame.drawRightString("Reset "+week.reset,314,158,1);}
    }
-   frame.setTextColor(INK,bg);
-   if(active==0)frame.drawString("Limit-Reset: "+artWindow.reset,6,149,2);
-   else if(fiveHour>=0){
-    auto &five=p.windows[fiveHour];String summary="5 Stunden Limit zu "+String(int(roundf(100-five.used)))+"% bis "+resetTime(five.reset);
-    frame.drawString(fit(summary,308,2),6,149,2);
-   }
+   if(active==1&&fiveHour>=0)drawArtwork(true,constrain(100-p.windows[fiveHour].used,0.0f,100.0f),194,86);
   }
  }
  frame.setTextColor(accent,bg);frame.drawString(active?"CLAUDE":"CODEX",6,1,2);
@@ -94,7 +96,7 @@ void handleLine(){
   }
  }
  classic=String(j["design"]|"vaultboy")=="classic";for(int i=0;i<2;i++)providers[i]=incoming[i];staleAfter=constrain(j["staleAfter"]|180,60,3600);hostNow=j["now"]|int64_t(0);lastFrame=millis();received=true;draw();
- Serial.printf("{\"event\":\"applied\",\"firmware\":\"usage-2.2.1\",\"active\":%d,\"windows\":%d,\"free\":%d,\"codexWindows\":%d,\"claudeWindows\":%d}\n",active,providers[active].count,providers[active].count?int(roundf(100-providers[active].windows[0].used)):-1,providers[0].count,providers[1].count);
+ Serial.printf("{\"event\":\"applied\",\"firmware\":\"usage-2.3\",\"active\":%d,\"windows\":%d,\"free\":%d,\"codexWindows\":%d,\"claudeWindows\":%d}\n",active,providers[active].count,providers[active].count?int(roundf(100-providers[active].windows[0].used)):-1,providers[0].count,providers[1].count);
 }
 void setup(){
  pinMode(15,OUTPUT);digitalWrite(15,HIGH);pinMode(0,INPUT_PULLUP);pinMode(14,INPUT_PULLUP);Serial.setRxBufferSize(16384);Serial.begin(115200);

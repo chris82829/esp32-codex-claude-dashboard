@@ -162,6 +162,9 @@ class ProviderCard(QFrame):
                 else:
                     five_hour=five_hour_window(windows);self.reset.setText(quota_summary(five_hour) if five_hour else '')
         else:self.number.setText('—');self.bar.clearValue();self.reset.clear()
+        self.window.setVisible(index==1);self.reset.setVisible(index==1)
+        art_window=weekly_window(windows);five_hour=five_hour_window(windows)
+        self.gauges[0].setDetails(self.provider,max(0,min(100,100-five_hour['used'])) if five_hour else None,'Reset '+reset_text(art_window.get('resets')) if art_window and art_window.get('resets') else '')
         self.second_label.setVisible(index==1);self.second_value.setVisible(index==1)
         self.second_label.setText(quota_summary(windows[1]) if len(windows)>1 else '')
         self.second_value.clear()

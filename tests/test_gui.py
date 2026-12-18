@@ -53,6 +53,12 @@ class GuiTests(unittest.TestCase):
   self.assertEqual(card.bar.remaining,28);self.assertEqual(card.window.text(),'');self.assertTrue(card.second_label.isHidden());self.assertIn('5 Stunden Limit zu 78%',card.reset.text())
   self.state['accounts'][1]['windows']=self.state['accounts'][1]['windows'][:1];atomic_json(data_dir()/'state.json',self.state);self.window.update_state();self.assertIsNone(card.bar.remaining)
   self.window.design.setCurrentIndex(self.window.design.findData('classic'));self.assertFalse(card.second_label.isHidden())
+ def test_vault_claude_has_two_independent_pictures_and_no_footer_text(self):
+  self.state['accounts'][1]['windows']=[{'label':'5 STUNDEN','used':5},{'label':'WOCHE','used':90}]
+  atomic_json(data_dir()/'state.json',self.state);self.window.update_state();card=self.window.cards[1]
+  self.assertEqual(card.bar.remaining,10);self.assertEqual(card.bar.five_remaining,95);self.assertEqual(card.bar.provider,'claude')
+  self.assertTrue(card.reset.isHidden());self.assertTrue(card.window.isHidden());self.assertTrue(card.second_label.isHidden())
+  self.window.design.setCurrentIndex(self.window.design.findData('classic'));self.assertFalse(card.reset.isHidden())
  def test_add_dialog_has_both_providers_and_no_password_field(self):
   dialog=LoginDialog(self.window);self.assertEqual([dialog.provider.itemData(i) for i in range(2)],['codex','claude']);self.assertEqual(dialog.name.maxLength(),36);dialog.reject()
 if __name__=='__main__':unittest.main()

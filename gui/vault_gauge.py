@@ -17,21 +17,21 @@ def point_fill(remaining,index):
     if remaining is None:return 0.0
     return max(0.0,min(1.0,remaining*6/100-index))
 
-@lru_cache(maxsize=3)
-def artwork(pose):
+@lru_cache(maxsize=6)
+def artwork(pose,kind="week"):
     root=Path(sys._MEIPASS)/'gui/assets' if getattr(sys,'frozen',False) else Path(__file__).parent/'assets'
-    image=QPixmap(str(root/f'vaultboy_{pose}.png'))
+    image=QPixmap(str(root/f'vaultboy_{kind}_{pose}.png'))
     if image.isNull():raise RuntimeError('Missing Vault Boy artwork: '+pose)
     return image.scaled(768,512,Qt.KeepAspectRatio,Qt.SmoothTransformation)
 
 class VaultGauge(QWidget):
     def __init__(self,parent=None):
-        super().__init__(parent);self.remaining=None
-        policy=QSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred);policy.setHeightForWidth(True);self.setSizePolicy(policy);self.setMinimumHeight(190)
+        super().__init__(parent);self.remaining=None;self.five_remaining=None;self.provider="codex";self.reset_text=""
+        policy=QSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred);policy.setHeightForWidth(True);self.setSizePolicy(policy);self.setMinimumHeight(240)
         self.number=QLabel('—',self);self.number.setObjectName('number');self.number.hide()
         self.unit=QLabel('',self);self.unit.hide()
-    def sizeHint(self):return QSize(300,205)
-    def heightForWidth(self,width):return round(width*2/3)
+    def sizeHint(self):return QSize(300,240)
+    def heightForWidth(self,width):return round(width*.8)
     @property
     def pose(self):return pose_for(self.remaining)
     def setValue(self,value):
@@ -39,21 +39,35 @@ class VaultGauge(QWidget):
         if remaining!=self.remaining:self.remaining=remaining;self.update()
     def clearValue(self):
         if self.remaining is not None:self.remaining=None;self.update()
-    def paintEvent(self,event):
-        p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setRenderHint(QPainter.SmoothPixmapTransform)
-        width=self.width();height=width*2/3
-        if self.remaining is None:p.setOpacity(.28)
-        image=artwork(self.pose);p.drawPixmap(QRectF(0,0,width,height),image,QRectF(image.rect()))
-        p.save();p.scale(width/1536,height/1024)
+    def setDetails(self,provider,five_remaining=None,reset_text=''):
+        value=(provider,five_remaining,reset_text)
+        if value!=(self.provider,self.five_remaining,self.reset_text):
+            self.provider,self.five_remaining,self.reset_text=value;self.update()
+    def drawArtwork(self,p,rect,remaining,kind):
+        p.save()
+        if remaining is None:p.setOpacity(.28)
+        image=artwork(pose_for(remaining),kind);p.drawPixmap(rect,image,QRectF(image.rect()))
+        p.translate(rect.x(),rect.y());p.scale(rect.width()/1536,rect.height()/1024)
         p.setPen(QPen(INK,24));p.setBrush(CREAM);p.drawRoundedRect(QRectF(644,233,864,194),95,95)
         for i in range(6):
             cx=749+i*132;circle=QRectF(cx-55,270,110,110)
             p.setPen(Qt.NoPen);p.setBrush(CREAM);p.drawEllipse(circle)
-            fraction=point_fill(self.remaining,i)
+            fraction=point_fill(remaining,i)
             if fraction:
                 clip=QPainterPath();clip.addEllipse(circle);p.save();p.setClipPath(clip);p.setBrush(YELLOW);p.drawRect(QRectF(cx-55,270,110*fraction,110));p.restore()
             p.setPen(QPen(INK,12));p.setBrush(Qt.NoBrush);p.drawEllipse(circle)
-        p.restore();p.end()
+        p.restore()
+    def paintEvent(self,event):
+        p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setRenderHint(QPainter.SmoothPixmapTransform)
+        width=min(self.width(),self.height()*1.5);height=width*2/3
+        self.drawArtwork(p,QRectF(0,0,width,height),self.remaining,'week')
+        if self.provider=='claude':
+            small=width*.4;y=max(height*.74,self.height()-small*2/3)
+            self.drawArtwork(p,QRectF(self.width()-small,y,small,small*2/3),self.five_remaining,'five')
+        elif self.reset_text:
+            p.setPen(QColor('#756f5d'));font=p.font();font.setPixelSize(11);p.setFont(font)
+            p.drawText(QRectF(width*.57,self.height()-22,self.width()-width*.57,20),Qt.AlignRight|Qt.AlignVCenter,self.reset_text)
+        p.end()
 
 
 class ClassicGauge(QWidget):
