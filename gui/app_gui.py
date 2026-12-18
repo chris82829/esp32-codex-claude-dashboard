@@ -58,6 +58,14 @@ def reset_text(value):
     when=dt.datetime.fromtimestamp(value).astimezone();today=dt.datetime.now().astimezone()
     return ('Heute ' if when.date()==today.date() else ['Mo','Di','Mi','Do','Fr','Sa','So'][when.weekday()]+' ')+when.strftime('%H:%M')
 
+def quota_summary(window):
+    label=window.get('label','Kontingent').capitalize()
+    if window.get('minutes')==300 or label.upper().replace(' ','') in ('5STUNDEN','5H'):label='5 Stunden'
+    left=max(0,min(100,100-window['used']))
+    reset=reset_text(window.get('resets')) or 'unbekannt'
+    if label=='5 Stunden' and window.get('resets'):reset=dt.datetime.fromtimestamp(window['resets']).astimezone().strftime('%H:%M')
+    return f"{label} Limit zu {left:g}% bis {reset}"
+
 class LoginSignals(QObject):
     finished=Signal(bool,str)
 
@@ -139,10 +147,10 @@ class ProviderCard(QFrame):
         if data is None and selected==self.provider+'-default':data=next((p for p in state.get('providers',[]) if p.get('id')==self.provider),{})
         data=data or {};windows=data.get('windows',[])
         if windows:
-            w=windows[0];left=max(0,min(100,100-w['used']));self.number.setText(str(round(left))+'%');self.bar.setValue(round(left*10));self.window.setText(w.get('label','Kontingent').capitalize());self.reset.setText('Reset '+reset_text(w.get('resets')))
+            w=windows[0];left=max(0,min(100,100-w['used']));self.number.setText(str(round(left))+'%');self.bar.setValue(round(left*10));self.window.setText('' if index==0 and self.provider=='claude' else w.get('label','Kontingent').capitalize());self.reset.setText(quota_summary(w) if self.provider=='claude' else 'Limit-Reset: '+(reset_text(w.get('resets')) or 'unbekannt'))
         else:self.number.setText('—');self.bar.clearValue();self.reset.clear()
-        self.second_label.setText(windows[1].get('label','').capitalize() if len(windows)>1 else '')
-        self.second_value.setText(f"{100-windows[1]['used']:g}%" if len(windows)>1 else '')
+        self.second_label.setText(quota_summary(windows[1]) if len(windows)>1 else '')
+        self.second_value.clear()
         self.second_value.setToolTip('Reset '+reset_text(windows[1].get('resets')) if len(windows)>1 else '')
         alive=time.time()-state.get('service',{}).get('written',0)<30
         current=bool(windows) and alive and not config['paused'] and data.get('status')=='ok' and time.time()-data.get('fetched',0)<=max(180,config['interval']*2) and not any(w.get('resets') and w['resets']<=time.time() for w in windows)

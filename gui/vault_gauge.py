@@ -28,7 +28,7 @@ class VaultGauge(QWidget):
     def __init__(self,parent=None):
         super().__init__(parent);self.remaining=None
         policy=QSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred);policy.setHeightForWidth(True);self.setSizePolicy(policy);self.setMinimumHeight(190)
-        self.number=QLabel('—',self);self.number.setObjectName('number');self.number.setStyleSheet('font-size:34px;font-weight:700;color:#244b7c;')
+        self.number=QLabel('—',self);self.number.setObjectName('number');self.number.hide()
         self.unit=QLabel('',self);self.unit.hide()
     def sizeHint(self):return QSize(300,205)
     def heightForWidth(self,width):return round(width*2/3)
@@ -39,12 +39,6 @@ class VaultGauge(QWidget):
         if remaining!=self.remaining:self.remaining=remaining;self.update()
     def clearValue(self):
         if self.remaining is not None:self.remaining=None;self.update()
-    def resizeEvent(self,event):
-        h=self.width()*2/3;x=round(self.width()*.69)
-        top=min(round(h*.70),self.height()-64)
-        self.number.setGeometry(x,top,self.width()-x,42)
-        self.unit.setGeometry(x+2,top+40,self.width()-x,20)
-        super().resizeEvent(event)
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setRenderHint(QPainter.SmoothPixmapTransform)
         width=self.width();height=width*2/3

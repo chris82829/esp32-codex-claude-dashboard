@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 from PySide6.QtCore import Qt
 from settings import defaults,save_config,load_config,data_dir,atomic_json,new_account
-from app_gui import MainWindow,LoginDialog,STYLE
+from app_gui import MainWindow,LoginDialog,STYLE,quota_summary,reset_text
 
 class GuiTests(unittest.TestCase):
  @classmethod
@@ -37,6 +37,16 @@ class GuiTests(unittest.TestCase):
  def test_single_account_dropdown_hidden_and_status_goes_red_when_paused(self):
   card=self.window.cards[0];self.assertTrue(card.accounts.isHidden());self.assertIn('#219653',card.status.styleSheet())
   QTest.mouseClick(self.window.pause,Qt.LeftButton);self.assertIn('#c73838',card.status.styleSheet())
+ def test_vault_hides_the_large_number_but_classic_keeps_it(self):
+  card=self.window.cards[0];self.assertTrue(card.number.isHidden())
+  self.window.design.setCurrentIndex(self.window.design.findData('classic'));self.assertFalse(card.number.isHidden())
+ def test_limit_summary_uses_remaining_quota_and_reset_time(self):
+  reset=int(time.time())+3600
+  text=quota_summary({'label':'5 STUNDEN','minutes':300,'used':22,'resets':reset})
+  import datetime
+  self.assertEqual(text,'5 Stunden Limit zu 78% bis '+datetime.datetime.fromtimestamp(reset).astimezone().strftime('%H:%M'))
+  self.assertIn('unbekannt',quota_summary({'label':'WOCHE','used':50}))
+  self.assertIn('Limit-Reset:',self.window.cards[0].reset.text())
  def test_add_dialog_has_both_providers_and_no_password_field(self):
   dialog=LoginDialog(self.window);self.assertEqual([dialog.provider.itemData(i) for i in range(2)],['codex','claude']);self.assertEqual(dialog.name.maxLength(),36);dialog.reject()
 if __name__=='__main__':unittest.main()

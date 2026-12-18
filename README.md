@@ -22,13 +22,13 @@ Im Dashboard unter **Design** zwischen **Vault Boy** und **Klassisch** wechseln.
 
 Ein einzelner Statuspunkt bedeutet **grün: aktuell**, **rot: pausiert, veraltet oder keine aktuellen Daten**. Die Kontoauswahl erscheint nur, wenn beim Anbieter mehrere Konten vorhanden sind.
 
-Vault-Boy-Figur und eine Leiste mit **sechs Punkten** zeigen das verbleibende Kontingent. Die Punkte werden inklusive Teilfüllungen dynamisch gezeichnet; die Prozentzahl bleibt exakt ablesbar.
+Vault-Boy-Figur und eine Leiste mit **sechs Punkten** zeigen das verbleibende Kontingent. Die Punkte werden inklusive Teilfüllungen dynamisch gezeichnet; die Prozentwerte stehen in den kompakten Limit-Zeilen. Im Vault-Boy-Design gibt es keine große Prozentzahl.
 
 - **67–100 % übrig:** fröhliche Figur.
 - **34–unter 67 % übrig:** nachdenkliche Figur.
 - **Unter 34 % übrig:** traurige Figur.
 
-Die Darstellung folgt dem primären Zeitfenster der jeweiligen Karte. Ein zusätzliches Wochenlimit bleibt separat sichtbar.
+Die Darstellung folgt dem primären Zeitfenster der jeweiligen Karte. Codex zeigt den Zeitpunkt des Limit-Resets. Claude zeigt beispielsweise **„5 Stunden Limit zu 78% bis 14:30“**; der Prozentwert bedeutet verbleibendes Kontingent. Ein zusätzliches Wochenlimit bleibt separat sichtbar.
 
 ![Drei Füllstände mit Beispieldaten](docs/screenshots/levels.png)
 
@@ -38,7 +38,7 @@ Klassische Ansicht:
 
 Direkt vom ESP32 ausgelesene Ansicht mit Beispieldaten:
 
-![ESP32 mit 100 Prozent Restkontingent](docs/screenshots/esp32.png)
+![ESP32 mit Limit-Reset](docs/screenshots/esp32.png)
 
 ## Funktionen
 
