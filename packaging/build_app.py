@@ -28,7 +28,7 @@ def main():
         icon=ROOT/'.build/app.ico';icon.parent.mkdir(exist_ok=True)
         if png:icon.write_bytes(struct.pack('<HHH',0,1,1)+struct.pack('<BBBBHHII',0,0,0,0,1,32,len(png),22)+png)
         extra=['--icon',str(icon)] if png else []
-    command(common+['--windowed','--name',NAME,'--add-data',str(ROOT/'gui/chevron.png')+os.pathsep+'gui','--distpath',str(ROOT/'dist'),'--workpath',str(ROOT/'.build/gui')]+extra+['app.py'])
+    command(common+['--windowed','--name',NAME,'--add-data',str(ROOT/'gui/chevron.png')+os.pathsep+'gui','--add-data',str(ROOT/'gui/assets')+os.pathsep+'gui/assets','--distpath',str(ROOT/'dist'),'--workpath',str(ROOT/'.build/gui')]+extra+['app.py'])
     appdir=ROOT/'dist'/(NAME+'.app' if sys.platform=='darwin' else NAME)
     notices=appdir/('Contents/Resources/ThirdPartyLicenses' if sys.platform=='darwin' else 'ThirdPartyLicenses')
     for package in ('PySide6-Essentials','shiboken6','pyserial','certifi'):
@@ -41,7 +41,7 @@ def main():
     if sys.platform=='darwin':
         bundle=ROOT/'dist'/(NAME+'.app');target=bundle/'Contents/Resources/bridge'
         shutil.copytree(ROOT/'.build/bridge-dist/usb-ai-bridge',target,dirs_exist_ok=True,symlinks=True)
-        path=bundle/'Contents/Info.plist';info=plistlib.loads(path.read_bytes());info.update(CFBundleShortVersionString='2.0.0',CFBundleVersion='2');path.write_bytes(plistlib.dumps(info))
+        path=bundle/'Contents/Info.plist';info=plistlib.loads(path.read_bytes());info.update(CFBundleShortVersionString='2.1.0',CFBundleVersion='3');path.write_bytes(plistlib.dumps(info))
         command(['codesign','--force','--deep','--sign','-',str(bundle)])
         command(['ditto','-c','-k','--sequesterRsrc','--keepParent',str(bundle),str(ROOT/'dist'/(FILE_PREFIX+'-macOS.zip'))])
     else:

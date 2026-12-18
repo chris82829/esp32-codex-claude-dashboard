@@ -15,27 +15,28 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButt
 from PySide6.QtNetwork import QLocalServer,QLocalSocket
 from settings import data_dir,load_config,save_config,read_json,new_account
 from providers import UsageError,login_command
+from vault_gauge import VaultGauge
 
 STYLE='''
-QWidget { color:#17212b; font-size:13px; }
-QMainWindow,QDialog { background:#f6f7f9; }
-QFrame#card { background:white; border:1px solid #e3e7ec; border-radius:15px; }
+QWidget { color:#201f17; font-size:13px; }
+QMainWindow,QDialog { background:#faf7ee; }
+QFrame#card { background:white; border:2px solid #252418; border-radius:15px; }
 QLabel { background:transparent; border:none; }
 QLabel#title { font-size:20px; font-weight:650; }
 QLabel#provider { font-size:18px; font-weight:650; }
 QLabel#number { font-size:57px; font-weight:600; }
-QLabel#muted { color:#78818d; font-size:12px; }
-QLabel#plan { background:#f1f3f5; color:#66717e; border-radius:5px; padding:3px 7px; font-size:11px; }
-QPushButton { background:white; border:1px solid #dfe4e9; border-radius:8px; padding:8px 13px; }
-QPushButton:hover { background:#edf0f3; }
-QPushButton:disabled { color:#aab1b9; background:#f6f7f9; }
-QPushButton#primary { background:#172a2b; color:white; border:none; }
-QPushButton#primary:hover { background:#244244; }
-QComboBox,QLineEdit { background:white; border:1px solid #dfe4e9; border-radius:7px; padding:7px 10px; min-height:17px; }
+QLabel#muted { color:#756f5d; font-size:12px; }
+QLabel#plan { background:#fff0ad; color:#635c38; border-radius:5px; padding:3px 7px; font-size:11px; }
+QPushButton { background:white; border:1px solid #b8ad83; border-radius:8px; padding:8px 13px; }
+QPushButton:hover { background:#fff0b5; }
+QPushButton:disabled { color:#aab1b9; background:#faf7ee; }
+QPushButton#primary { background:#294e83; color:white; border:none; }
+QPushButton#primary:hover { background:#1f3f70; }
+QComboBox,QLineEdit { background:white; border:1px solid #b8ad83; border-radius:7px; padding:7px 10px; min-height:17px; }
 QComboBox::drop-down { border:none; width:24px; }
-QComboBox QAbstractItemView { background:white; color:#17212b; selection-background-color:#e4eeeb; selection-color:#17212b; }
-QComboBox#account { background:#f8f9fa; border:1px solid #edf0f3; color:#66717e; font-size:12px; }
-QProgressBar { background:#edf0f3; border:none; border-radius:4px; max-height:7px; min-height:7px; }
+QComboBox QAbstractItemView { background:white; color:#201f17; selection-background-color:#ffe485; selection-color:#201f17; }
+QComboBox#account { background:#fffdf5; border:1px solid #fff0b5; color:#635c38; font-size:12px; }
+QProgressBar { background:#fff0b5; border:none; border-radius:4px; max-height:7px; min-height:7px; }
 QProgressBar::chunk { border-radius:4px; }
 '''
 
@@ -43,7 +44,7 @@ STYLE += '\nQComboBox::down-arrow { image: url(\"'+str((Path(sys._MEIPASS)/'gui/
 
 def icon():
     p=QPixmap(256,256);p.fill(Qt.transparent);q=QPainter(p);q.setRenderHint(QPainter.Antialiasing)
-    q.setBrush(QColor('#172a2b'));q.setPen(Qt.NoPen);q.drawRoundedRect(6,6,244,244,50,50)
+    q.setBrush(QColor('#294e83'));q.setPen(Qt.NoPen);q.drawRoundedRect(6,6,244,244,50,50)
     q.setPen(QColor('#f5faf7'));q.setFont(QFont('Helvetica',82,QFont.Weight.Medium));q.drawText(p.rect(),Qt.AlignCenter,'AI')
     q.setBrush(QColor('#9ae4be'));q.setPen(Qt.NoPen);q.drawRoundedRect(51,210,154,10,5,5);q.end();return QIcon(p)
 
@@ -114,8 +115,7 @@ class ProviderCard(QFrame):
         head=QHBoxLayout();head.addWidget(label('Codex' if provider=='codex' else 'Claude','provider'));head.addStretch();self.plan=label('','plan');head.addWidget(self.plan);box.addLayout(head)
         self.accounts=QComboBox();self.accounts.setObjectName('account');self.accounts.currentIndexChanged.connect(self.select_account);box.addWidget(self.accounts)
         box.addSpacing(9);self.window=label('Kontingent','muted');box.addWidget(self.window)
-        hero=QHBoxLayout();hero.setSpacing(7);self.number=label('—','number');hero.addWidget(self.number);self.free=label('% übrig','muted');hero.addWidget(self.free,0,Qt.AlignBottom);hero.addStretch();box.addLayout(hero)
-        self.bar=QProgressBar();self.bar.setRange(0,1000);self.bar.setTextVisible(False);self.bar.setStyleSheet('QProgressBar::chunk { background:'+self.accent+'; }');box.addWidget(self.bar)
+        self.bar=VaultGauge();self.number=self.bar.number;self.free=self.bar.unit;box.addWidget(self.bar)
         details=QHBoxLayout();self.used=label('','muted');self.reset=label('','muted');details.addWidget(self.used);details.addStretch();details.addWidget(self.reset);box.addLayout(details)
         box.addSpacing(9);second=QHBoxLayout();self.second_label=label('','muted');self.second_value=label('');second.addWidget(self.second_label);second.addStretch();second.addWidget(self.second_value);box.addLayout(second)
         self.second_reset=label('','muted');box.addWidget(self.second_reset,0,Qt.AlignRight);box.addStretch()
@@ -137,7 +137,7 @@ class ProviderCard(QFrame):
         data=data or {};windows=data.get('windows',[]);self.plan.setText(str(data.get('plan','')).capitalize());self.plan.setVisible(bool(data.get('plan')))
         if windows:
             w=windows[0];left=max(0,min(100,100-w['used']));self.number.setText(str(round(left)));self.free.show();self.bar.setValue(round(left*10));self.window.setText(w.get('label','Kontingent').capitalize());self.used.setText(f"{w['used']:g} % verbraucht");self.reset.setText('Reset '+reset_text(w.get('resets')))
-        else:self.number.setText('—');self.free.hide();self.bar.setValue(0);self.used.clear();self.reset.clear()
+        else:self.number.setText('—');self.free.hide();self.bar.clearValue();self.used.clear();self.reset.clear()
         self.second_label.setText(windows[1].get('label','').capitalize() if len(windows)>1 else '')
         self.second_value.setText(f"{100-windows[1]['used']:g} % übrig" if len(windows)>1 else '')
         self.second_reset.setText('Reset '+reset_text(windows[1].get('resets')) if len(windows)>1 else '')
@@ -148,7 +148,7 @@ class ProviderCard(QFrame):
 
 class MainWindow(QMainWindow):
     def __init__(self):
-        super().__init__();self.setWindowTitle('ESP32 Codex Claude Dashboard');self.resize(770,480);self.setMinimumSize(680,460);self.setWindowIcon(icon())
+        super().__init__();self.setWindowTitle('ESP32 Codex Claude Dashboard');self.resize(810,620);self.setMinimumSize(740,590);self.setWindowIcon(icon())
         body=QWidget();self.setCentralWidget(body);box=QVBoxLayout(body);box.setContentsMargins(26,25,26,23);box.setSpacing(23)
         head=QHBoxLayout();head.addWidget(label('ESP32 Codex Claude Dashboard','title'));head.addStretch();self.usb=label('Display suchen …','muted');head.addWidget(self.usb);head.addSpacing(12);add=QPushButton('+ Konto');add.clicked.connect(lambda:LoginDialog(self).exec());head.addWidget(add);box.addLayout(head)
         row=QHBoxLayout();row.setSpacing(16);self.cards=[ProviderCard(p,self) for p in ('codex','claude')]
@@ -168,7 +168,7 @@ class MainWindow(QMainWindow):
         if value!=config['interval']:config['interval']=value;save_config(config)
     def update_state(self):
         config=load_config();state=read_json(data_dir()/'state.json',{});service=state.get('service',{});alive=time.time()-service.get('written',0)<30
-        self.usb.setText('● Display verbunden' if alive and service.get('usb') else '● Kein Display' if alive else '● Startet …');self.usb.setStyleSheet('color:#087d6e;' if alive and service.get('usb') else 'color:#78818d;')
+        self.usb.setText('● Display verbunden' if alive and service.get('usb') else '● Kein Display' if alive else '● Startet …');self.usb.setStyleSheet('color:#087d6e;' if alive and service.get('usb') else 'color:#756f5d;')
         self.pause.setText('Fortsetzen' if config['paused'] else 'Pausieren');self.refresh.setEnabled(not config['paused']);self.interval.blockSignals(True);self.interval.setCurrentIndex(self.interval.findData(config['interval']));self.interval.blockSignals(False)
         for card in self.cards:card.update_state(config,state)
     def event(self,event):
@@ -178,7 +178,7 @@ class MainWindow(QMainWindow):
 def main():
     app=QApplication(sys.argv);app.setApplicationName('ESP32 Codex Claude Dashboard');app.setOrganizationName('USB AI Dashboard');app.setStyle('Fusion');app.setStyleSheet(STYLE);app.setWindowIcon(icon())
     palette=app.palette()
-    for role,color in [(QPalette.Window,'#f6f7f9'),(QPalette.WindowText,'#17212b'),(QPalette.Base,'#ffffff'),(QPalette.Text,'#17212b'),(QPalette.Button,'#ffffff'),(QPalette.ButtonText,'#17212b')]:palette.setColor(role,QColor(color))
+    for role,color in [(QPalette.Window,'#faf7ee'),(QPalette.WindowText,'#201f17'),(QPalette.Base,'#ffffff'),(QPalette.Text,'#201f17'),(QPalette.Button,'#ffffff'),(QPalette.ButtonText,'#201f17')]:palette.setColor(role,QColor(color))
     app.setPalette(palette)
     name='usb-ai-dashboard-'+hashlib.sha256(str(data_dir()).encode()).hexdigest()[:12]
     socket=QLocalSocket();socket.connectToServer(name)

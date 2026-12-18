@@ -16,6 +16,22 @@ Ein minimalistisches Dashboard für die verbleibenden **Codex- und Claude-Abo-Ko
 
 **Beta:** Mac-App und ESP32 wurden praktisch geprüft. Das Windows-Paket wurde gebaut und auf Dateistruktur geprüft, aber noch nicht auf einem echten Windows-Rechner getestet. Die App-Builds sind nicht mit einem kommerziellen Entwicklerzertifikat signiert/notarisiert.
 
+## Design
+
+Vault-Boy-Figur und eine Leiste mit **sechs Punkten** zeigen das verbleibende Kontingent. Die Punkte werden inklusive Teilfüllungen dynamisch gezeichnet; die Prozentzahl bleibt exakt ablesbar.
+
+- **67–100 % übrig:** fröhliche Figur.
+- **34–unter 67 % übrig:** nachdenkliche Figur.
+- **Unter 34 % übrig:** traurige Figur.
+
+Die Darstellung folgt dem primären Zeitfenster der jeweiligen Karte. Ein zusätzliches Wochenlimit bleibt separat sichtbar.
+
+![Drei Füllstände mit Beispieldaten](docs/screenshots/levels.png)
+
+Direkt vom ESP32 ausgelesene Ansicht mit Beispieldaten:
+
+![ESP32 mit 95 Prozent Restkontingent](docs/screenshots/esp32.png)
+
 ## Funktionen
 
 - Codex und Claude nebeneinander: verbleibendes Kontingent, Verbrauch und Reset-Zeit.
@@ -138,6 +154,7 @@ Die Mac-App enthält einen getrennten, kleinen Hintergrundprozess, der kein Qt l
 
 ```sh
 python -m pip install platformio
+python packaging/build_artwork.py  # Nur nötig, wenn die Bilder geändert wurden
 python -m platformio run -d firmware
 ```
 
@@ -152,7 +169,7 @@ GUI: PySide6 / Qt Widgets. USB: pyserial. Firmware: PlatformIO, Arduino-ESP32, T
 
 ## Lizenz und Quellen
 
-Eigener Anwendungscode: [MIT](LICENSE). Mitgelieferte Bibliotheken und Werkzeuge behalten ihre jeweiligen Lizenzen.
+Eigener Anwendungscode: [MIT](LICENSE). Die bereitgestellten Illustrationen und daraus erzeugten Firmware-Ressourcen sind **nicht** Teil der MIT-Lizenz; siehe [Artwork-Hinweis](gui/assets/ARTWORK.md). Mitgelieferte Bibliotheken und Werkzeuge behalten ihre jeweiligen Lizenzen.
 
 - [Codex App Server](https://developers.openai.com/codex/app-server)
 - [Claude-Anmeldung](https://code.claude.com/docs/en/authentication)
