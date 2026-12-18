@@ -5,13 +5,14 @@
 #include "button_input.h"
 #include "vaultboy_rgb565.h"
 TFT_eSPI tft;TFT_eSprite frame(&tft);Preferences prefs;
+#include "custom_images.h"
 struct Window{String label,reset;float used=0;};
 struct Provider{String id,name,plan,status,error;int64_t fetched=0;Window windows[2];int count=0;} providers[2];
-int active=0;String input;uint32_t lastFrame=0,lastDraw=0,lastHello=0;int64_t hostNow=0;bool received=false;bool classic=false;String background="auto";int staleAfter=180;
+int active=0;String input;uint32_t lastFrame=0,lastDraw=0,lastHello=0;int64_t hostNow=0;bool received=false;bool classic=false;bool custom=false;String background="auto";int staleAfter=180;
 DebouncedButton next(true),previous(true);
 const uint16_t BG=TFT_WHITE,INK=0x1081,MUTED=0x6B4C,TRACK=0xFFF3,RED=0xC922,BLUE=0x2A96,YELLOW=0xFEA8;
 String fit(String text,int width,int font=2){while(text.length()&&frame.textWidth(text,font)>width)text.remove(text.length()-1);return text;}
-void hello(){Serial.printf("{\"event\":\"ready\",\"firmware\":\"usage-2.4\",\"active\":%d}\n",active);}
+void hello(){Serial.printf("{\"event\":\"ready\",\"firmware\":\"usage-2.5\",\"active\":%d}\n",active);}
 int64_t nowEpoch(){return hostNow?hostNow+(millis()-lastFrame)/1000:0;}
 void drawQuotaPoints(float remaining,int originX,int originY,int imageWidth){
  const float scale=imageWidth/1536.0f;
@@ -72,6 +73,18 @@ void drawArtwork(bool five,float remaining,int x,int y,uint16_t bg,bool dark){
  frame.setSwapBytes(false);drawQuotaPoints(remaining,x,y,width);
 }
 
+void drawUserImage(int group,float remaining,int x,int y,uint16_t bg){
+ int state=remaining>=67?0:remaining>=34?1:2;auto &image=userImages[group*3+state];if(!image.pixels)return;
+ uint16_t line[VAULT_WIDTH];frame.setSwapBytes(true);
+ for(int py=0;py<image.height;py++){
+  for(int px=0;px<image.width;px++){
+   int at=(py*image.width+px)*3;uint16_t color=image.pixels[at]|(uint16_t(image.pixels[at+1])<<8);line[px]=blend(color,bg,image.pixels[at+2]);
+  }
+  frame.pushImage(x,y+py,image.width,1,line);
+ }
+ frame.setSwapBytes(false);
+}
+
 String resetTime(String text){
  // The full reset date is available in the desktop app.
  if(text.length()>=5 && text.charAt(text.length()-3)==':')return text.substring(text.length()-5);
@@ -79,7 +92,7 @@ String resetTime(String text){
 }
 void draw(){
  auto &p=providers[active];uint16_t bg=backgroundColor();bool dark=isDark(bg);uint16_t fg=dark?TFT_WHITE:INK,accent=dark?0x97B7:BLUE;
- frame.fillSprite(bg);
+ frame.fillSprite(bg);bool pendingCustom=false;
  bool current=received&&p.count&&p.status=="ok"&&millis()-lastFrame<25000&&nowEpoch()-p.fetched<=staleAfter;
  if(!received){frame.setTextColor(fg,bg);frame.drawString("USB-Dashboard starten",12,60,2);}
  else if(!p.count){frame.setTextColor(fg,bg);frame.drawString("Bitte am Computer anmelden",12,70,2);}
@@ -99,13 +112,15 @@ void draw(){
     if(p.windows[i].label=="5 STUNDEN"||p.windows[i].label=="5 Stunden")fiveHour=i;
    }
    if(weekly>=0){
-    auto &week=p.windows[weekly];drawArtwork(false,constrain(100-week.used,0.0f,100.0f),0,18,bg,dark);
+    auto &week=p.windows[weekly];float remaining=constrain(100-week.used,0.0f,100.0f);
+    if(custom){int slot=(active==0?0:3)+(remaining>=67?0:remaining>=34?1:2);if(!userImages[slot].pixels)pendingCustom=true;drawUserImage(active==0?0:1,remaining,0,18,bg);}else drawArtwork(false,remaining,0,18,bg,dark);
     if(active==0){frame.setTextColor(dark?0xAD55:MUTED,bg);frame.drawRightString("Reset "+week.reset,314,158,1);}
    }
-   if(active==1&&fiveHour>=0)drawArtwork(true,constrain(100-p.windows[fiveHour].used,0.0f,100.0f),194,86,bg,dark);
+   if(active==1&&fiveHour>=0){float remaining=constrain(100-p.windows[fiveHour].used,0.0f,100.0f);if(custom){int slot=6+(remaining>=67?0:remaining>=34?1:2);if(!userImages[slot].pixels)pendingCustom=true;drawUserImage(2,remaining,194,86,bg);}else drawArtwork(true,remaining,194,86,bg,dark);}
   }
  }
  frame.setTextColor(accent,bg);frame.drawString(active?"CLAUDE":"CODEX",6,1,2);
+ if(pendingCustom){frame.setTextColor(fg,bg);frame.drawRightString("Bilder laden",292,5,1);}
  frame.fillCircle(308,9,4,current?0x24A6:RED);
  frame.drawFastHLine(0,18,320,dark?0x630C:INK);frame.pushSprite(0,0);
 }
@@ -119,6 +134,7 @@ void screenshot(){
 }
 void handleLine(){
  JsonDocument j;if(deserializeJson(j,input)){Serial.printf("{\"event\":\"rejected\",\"reason\":\"json\",\"bytes\":%u}\n",input.length());return;}
+ if(handleImageCommand(j))return;
  if(j["cmd"]=="screenshot"){screenshot();return;}
  if(j["cmd"]=="select"){int selected=j["index"]|-1;if(selected>=0&&selected<2){active=selected;draw();}return;}
  if(j["v"]!=1||!j["providers"].is<JsonArray>()||j["providers"].size()!=2)return;
@@ -132,8 +148,8 @@ void handleLine(){
   }
  }
  String requested=j["background"]|"auto";if(validBackground(requested)&&requested!=background){background=requested;prefs.putString("background",background);}
- classic=String(j["design"]|"vaultboy")=="classic";for(int i=0;i<2;i++)providers[i]=incoming[i];staleAfter=constrain(j["staleAfter"]|180,60,3600);hostNow=j["now"]|int64_t(0);lastFrame=millis();received=true;draw();
- Serial.printf("{\"event\":\"applied\",\"firmware\":\"usage-2.4\",\"active\":%d,\"windows\":%d,\"free\":%d,\"codexWindows\":%d,\"claudeWindows\":%d}\n",active,providers[active].count,providers[active].count?int(roundf(100-providers[active].windows[0].used)):-1,providers[0].count,providers[1].count);
+ custom=String(j["design"]|"vaultboy")=="custom";classic=String(j["design"]|"vaultboy")=="classic";for(int i=0;i<2;i++)providers[i]=incoming[i];staleAfter=constrain(j["staleAfter"]|180,60,3600);hostNow=j["now"]|int64_t(0);lastFrame=millis();received=true;draw();
+ Serial.printf("{\"event\":\"applied\",\"firmware\":\"usage-2.5\",\"active\":%d,\"windows\":%d,\"free\":%d,\"codexWindows\":%d,\"claudeWindows\":%d}\n",active,providers[active].count,providers[active].count?int(roundf(100-providers[active].windows[0].used)):-1,providers[0].count,providers[1].count);
 }
 void setup(){
  pinMode(15,OUTPUT);digitalWrite(15,HIGH);pinMode(0,INPUT_PULLUP);pinMode(14,INPUT_PULLUP);Serial.setRxBufferSize(16384);Serial.begin(115200);
@@ -141,6 +157,7 @@ void setup(){
  prefs.begin("ai-usage",false);background=prefs.getString("background","auto");if(!validBackground(background))background="auto";active=constrain(prefs.getInt("active",0),0,1);input.reserve(4096);draw();hello();
 }
 void loop(){
+ expireImageUpload();
  while(Serial.available()){
   char c=Serial.read();if(c=='\n'){handleLine();input="";}else if(c!='\r'){if(input.length()<8192)input+=c;else input="";}
  }

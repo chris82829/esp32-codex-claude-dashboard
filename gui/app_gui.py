@@ -16,6 +16,8 @@ from PySide6.QtNetwork import QLocalServer,QLocalSocket
 from settings import data_dir,load_config,save_config,read_json,new_account
 from providers import UsageError,login_command
 from vault_gauge import VaultGauge,ClassicGauge
+from custom_design import CustomGauge,CustomDesignDialog
+from custom_assets import complete
 
 STYLE='''
 QWidget { color:#201f17; font-size:13px; }
@@ -129,7 +131,7 @@ class ProviderCard(QFrame):
         head=QHBoxLayout();head.addWidget(label('Codex' if provider=='codex' else 'Claude','provider'));head.addStretch();self.status=label('●');self.status.setStyleSheet('font-size:18px;color:#c73838;');head.addWidget(self.status);box.addLayout(head)
         self.accounts=QComboBox();self.accounts.setObjectName('account');self.accounts.currentIndexChanged.connect(self.select_account);box.addWidget(self.accounts)
         box.addSpacing(9);self.window=label('Kontingent','muted');box.addWidget(self.window)
-        self.gauges=[VaultGauge(),ClassicGauge()];self.stack=QStackedWidget()
+        self.gauges=[VaultGauge(),ClassicGauge(),CustomGauge()];self.stack=QStackedWidget()
         for gauge in self.gauges:self.stack.addWidget(gauge)
         self.bar=self.gauges[0];self.number=self.bar.number;self.free=self.bar.unit;box.addWidget(self.stack,1)
         details=QHBoxLayout();self.reset=label('','muted');details.addWidget(self.reset);box.addLayout(details)
@@ -148,13 +150,13 @@ class ProviderCard(QFrame):
         if ids!=self.account_ids or [self.accounts.itemText(i) for i in range(self.accounts.count())]!=labels:
             self.accounts.clear();self.accounts.addItems(labels);self.account_ids=ids
         selected=config['selected'][self.provider];self.accounts.setCurrentIndex(ids.index(selected) if selected in ids else 0);self.accounts.blockSignals(False);self.accounts.setVisible(len(accounts)>1)
-        index=0 if config['design']=='vaultboy' else 1;self.stack.setCurrentIndex(index);self.bar=self.gauges[index];self.number=self.bar.number;self.free=self.bar.unit
+        index={'vaultboy':0,'classic':1,'custom':2}[config['design']];self.stack.setCurrentIndex(index);self.bar=self.gauges[index];self.number=self.bar.number;self.free=self.bar.unit
         entries={p.get('account'):p for p in state.get('accounts',[])};data=entries.get(selected)
         if data is None and selected==self.provider+'-default':data=next((p for p in state.get('providers',[]) if p.get('id')==self.provider),{})
         data=data or {};windows=data.get('windows',[])
         if windows:
             w=windows[0];left=max(0,min(100,100-w['used']));self.number.setText(str(round(left))+'%');self.bar.setValue(round(left*10));self.window.setText(w.get('label','Kontingent').capitalize() if index==1 else '');self.reset.setText(quota_summary(w) if self.provider=='claude' else 'Limit-Reset: '+(reset_text(w.get('resets')) or 'unbekannt'))
-            if index==0:
+            if index!=1:
                 art_window=weekly_window(windows)
                 if art_window:self.bar.setValue(round((100-art_window['used'])*10))
                 else:self.bar.clearValue()
@@ -164,7 +166,8 @@ class ProviderCard(QFrame):
         else:self.number.setText('—');self.bar.clearValue();self.reset.clear()
         self.window.setVisible(index==1);self.reset.setVisible(index==1)
         art_window=weekly_window(windows);five_hour=five_hour_window(windows)
-        self.gauges[0].setDetails(self.provider,max(0,min(100,100-five_hour['used'])) if five_hour else None,'Reset '+reset_text(art_window.get('resets')) if art_window and art_window.get('resets') else '')
+        for gauge in (self.gauges[0],self.gauges[2]):gauge.setDetails(self.provider,max(0,min(100,100-five_hour['used'])) if five_hour else None,'Reset '+reset_text(art_window.get('resets')) if art_window and art_window.get('resets') else '')
+        self.gauges[2].setImages(config['custom_images'])
         self.second_label.setVisible(index==1);self.second_value.setVisible(index==1)
         self.second_label.setText(quota_summary(windows[1]) if len(windows)>1 else '')
         self.second_value.clear()
@@ -186,8 +189,10 @@ class MainWindow(QMainWindow):
         controls=QHBoxLayout();self.pause=QPushButton('Pausieren');self.pause.clicked.connect(self.toggle_pause);controls.addWidget(self.pause);self.refresh=QPushButton('Aktualisieren');self.refresh.clicked.connect(self.manual_refresh);controls.addWidget(self.refresh);controls.addStretch();controls.addWidget(label('Update','muted'));self.interval=QComboBox()
         for seconds,text in [(60,'1 Minute'),(120,'2 Minuten'),(300,'5 Minuten'),(600,'10 Minuten'),(900,'15 Minuten')]:self.interval.addItem(text,seconds)
         self.interval.currentIndexChanged.connect(self.interval_changed);controls.addWidget(self.interval);box.addLayout(controls)
-        appearance=QHBoxLayout();appearance.addWidget(label('Design','muted'));self.design=QComboBox();self.design.addItem('Vault Boy','vaultboy');self.design.addItem('Klassisch','classic');self.design.currentIndexChanged.connect(self.design_changed);appearance.addWidget(self.design);appearance.addStretch();appearance.addWidget(label('ESP-Hintergrund','muted'));self.background=QPushButton('Standard');self.background.clicked.connect(self.choose_background);appearance.addWidget(self.background);self.background_reset=QPushButton('↺');self.background_reset.setToolTip('Standardfarbe des Designs wiederherstellen');self.background_reset.clicked.connect(lambda:self.set_background('auto'));appearance.addWidget(self.background_reset);box.addLayout(appearance)
+        appearance=QHBoxLayout();appearance.addWidget(label('Design','muted'));self.design=QComboBox();self.design.addItem('Vault Boy','vaultboy');self.design.addItem('Klassisch','classic');self.design.addItem('Eigenes Design','custom');self.design.currentIndexChanged.connect(self.design_changed);appearance.addWidget(self.design);self.edit_design=QPushButton('Bilder …');self.edit_design.clicked.connect(self.edit_custom_design);appearance.addWidget(self.edit_design);appearance.addStretch();appearance.addWidget(label('ESP-Hintergrund','muted'));self.background=QPushButton('Standard');self.background.clicked.connect(self.choose_background);appearance.addWidget(self.background);self.background_reset=QPushButton('↺');self.background_reset.setToolTip('Standardfarbe des Designs wiederherstellen');self.background_reset.clicked.connect(lambda:self.set_background('auto'));appearance.addWidget(self.background_reset);box.addLayout(appearance)
         self.timer=QTimer(self);self.timer.timeout.connect(self.update_state);self.timer.start(800);self.update_state()
+    def edit_custom_design(self):
+        CustomDesignDialog(self).exec();self.update_state()
     def set_background(self,color):
         config=load_config();config['esp_background']=color;save_config(config);self.update_state()
     def choose_background(self):
@@ -209,10 +214,15 @@ class MainWindow(QMainWindow):
     def update_state(self):
         config=load_config();state=read_json(data_dir()/'state.json',{});service=state.get('service',{});alive=time.time()-service.get('written',0)<30
         self.usb.setText('● Display verbunden' if alive and service.get('usb') else '● Kein Display' if alive else '● Startet …');self.usb.setStyleSheet('color:#087d6e;' if alive and service.get('usb') else 'color:#756f5d;')
+        transfer=service.get('images',{})
+        if config['design']=='custom' and alive and service.get('usb') and transfer.get('ready',0)<transfer.get('total',0):self.usb.setText(f"● Bilder {transfer.get('ready',0)}/{transfer['total']}")
+        self.usb.setToolTip(transfer.get('error',''))
+        if config['design']=='custom' and transfer.get('error'):self.usb.setText('● Bilder prüfen');self.usb.setStyleSheet('color:#c73838;')
         self.pause.setText('Fortsetzen' if config['paused'] else 'Pausieren');self.refresh.setEnabled(not config['paused']);self.interval.blockSignals(True);self.interval.setCurrentIndex(self.interval.findData(config['interval']));self.interval.blockSignals(False)
         color=config['esp_background'];self.background.setText('Standard' if color=='auto' else color.upper());self.background_reset.setEnabled(color!='auto')
         preview=('#081018' if config['design']=='classic' else '#ffffff') if color=='auto' else color
         ink='#ffffff' if QColor(preview).lightnessF()<.5 else '#201f17';self.background.setStyleSheet('background:'+preview+';color:'+ink+';');self.background.setToolTip('Hintergrundfarbe für das angeschlossene ESP-Display')
+        self.design.model().item(2).setEnabled(complete(config['custom_images']))
         self.design.blockSignals(True);self.design.setCurrentIndex(self.design.findData(config['design']));self.design.blockSignals(False)
         for card in self.cards:card.update_state(config,state)
     def event(self,event):

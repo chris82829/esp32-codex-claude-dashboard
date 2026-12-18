@@ -14,6 +14,7 @@ import serial
 import serial.tools.list_ports
 from providers import UsageError, codex_limits, claude_limits
 
+from image_sync import ImageSync
 from settings import data_dir, load_config, save_config, atomic_json, read_json
 
 def port_name(explicit=None):
@@ -64,7 +65,7 @@ def run(args):
         print('Dashboard laeuft bereits.');return 0
     (folder/'bridge.pid').write_text(str(os.getpid()))
     logging.basicConfig(filename=folder/'dashboard.log',level=logging.INFO,format='%(asctime)s %(message)s')
-    config=load_config()
+    config=load_config();images=ImageSync();images.configure(config)
     if not (folder/'settings.json').exists():save_config(config)
     saved=read_json(folder/'state.json',{})
     states={p['account']:p for p in saved.get('accounts',[]) if isinstance(p,dict) and p.get('account')}
@@ -86,7 +87,7 @@ def run(args):
         nonlocal last_state
         payload=display_payload(selected_states(),config['paused'],max(180,config['interval']*2),config['design'],config['esp_background'])
         payload['accounts']=[dict(states.get(a['id'],dict(id=a['provider'],status='error',windows=[])),account=a['id'],label=a['label']) for a in config['accounts'] if a['ready']]
-        payload['service']={'paused':config['paused'],'interval':config['interval'],'usb':bool(s and time.monotonic()-last_ack<30),'port':s.port if s else None,'written':int(time.time())}
+        payload['service']={'paused':config['paused'],'interval':config['interval'],'usb':bool(s and time.monotonic()-last_ack<30),'port':s.port if s else None,'written':int(time.time()),'images':images.status()}
         atomic_json(folder/'state.json',payload);last_state=time.monotonic()
         return payload
     try:
@@ -95,7 +96,7 @@ def run(args):
             if now-last_config>.5:
                 fresh=load_config();last_config=now
                 if fresh!=config:
-                    old=config;config=fresh;last_sent=0
+                    old=config;config=fresh;last_sent=0;images.configure(config)
                     if fresh['interval']!=old['interval']:
                         for key in due:due[key]=completed.get(key,0)+fresh['interval']
                     if old['paused'] and not fresh['paused']:
@@ -136,21 +137,23 @@ def run(args):
                 if s is None and now-last_connect>=2:
                     last_connect=now;port=port_name(args.port)
                     if port:
-                        try:s=open_serial(port);last_sent=0;logging.info('USB verbunden: %s',port)
+                        try:s=open_serial(port);last_sent=0;images.reset();logging.info('USB verbunden: %s',port)
                         except (serial.SerialException,OSError):pass
                 if s:
                     try:
                         if now-last_sent>=10:
                             s.write((json.dumps(display_payload(selected_states(),paused,max(180,config['interval']*2),config['design'],config['esp_background']),ensure_ascii=True,separators=(',',':'))+'\n').encode());last_sent=now
+                        images.pump(s,now)
                         chunk=s.read(min(s.in_waiting or 1,4096))
                         if chunk:buffer+=chunk
                         while b'\n' in buffer:
                             line,buffer=buffer.split(b'\n',1)
                             try:event=json.loads(line)
                             except ValueError:continue
+                            images.handle(event)
                             if event.get('event')=='refresh' and not paused:
                                 for key in due:due[key]=min(due[key],time.monotonic()+1)
-                            if event.get('event')=='ready':last_sent=0
+                            if event.get('event')=='ready':last_sent=0;images.reset()
                             if event.get('event')=='applied':
                                 ack=True;last_ack=now;atomic_json(folder/'device.json',event)
                             if event.get('event')=='bitmap':

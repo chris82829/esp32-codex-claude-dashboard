@@ -41,7 +41,7 @@ def main():
     if sys.platform=='darwin':
         bundle=ROOT/'dist'/(NAME+'.app');target=bundle/'Contents/Resources/bridge'
         shutil.copytree(ROOT/'.build/bridge-dist/usb-ai-bridge',target,dirs_exist_ok=True,symlinks=True)
-        path=bundle/'Contents/Info.plist';info=plistlib.loads(path.read_bytes());info.update(CFBundleShortVersionString='2.4.0',CFBundleVersion='7');path.write_bytes(plistlib.dumps(info))
+        path=bundle/'Contents/Info.plist';info=plistlib.loads(path.read_bytes());info.update(CFBundleShortVersionString='2.5.0',CFBundleVersion='8');path.write_bytes(plistlib.dumps(info))
         command(['codesign','--force','--deep','--sign','-',str(bundle)])
         command(['ditto','-c','-k','--sequesterRsrc','--keepParent',str(bundle),str(ROOT/'dist'/(FILE_PREFIX+'-macOS.zip'))])
     else:

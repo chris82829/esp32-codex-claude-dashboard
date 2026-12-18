@@ -48,6 +48,26 @@ Direkt vom ESP32 ausgelesene Ansicht mit Beispieldaten:
 
 ![ESP32 mit Limit-Reset](docs/screenshots/esp32.png)
 
+## Eigene PNG-Designs
+
+**Bilder …** öffnet die Bildauswahl. Je Bildsatz drei PNGs wählen:
+
+- **Viel:** 67–100 % Restkontingent.
+- **Mittel:** 34–unter 67 %.
+- **Wenig:** unter 34 %.
+
+Codex und Claude · Woche brauchen jeweils drei Bilder. Für Claude · 5 h lässt sich optional ein eigener Dreiersatz wählen; fehlende Bilder dieses Satzes verwenden die entsprechende Claude-Wochengrafik. Mit **Speichern und verwenden** wird **Eigenes Design** aktiviert. Später lässt es sich über das Design-Dropdown wechseln und über **Bilder …** bearbeiten.
+
+![Bildauswahl mit Beispielbildern](docs/screenshots/custom-design.png)
+
+PNG-Transparenz bleibt erhalten. Die Bilder werden mit unverändertem Seitenverhältnis eingepasst und vollständig als gewähltes Zustandsbild angezeigt; zusätzliche dynamische Punkte werden bei eigenen Bildern nicht darübergezeichnet. Bis 16 MB und 16 Megapixel je PNG.
+
+Die App speichert private Kopien unter `custom-design/` im lokalen App-Datenverzeichnis. Die Originaldateien können danach verschoben werden. Eigene Bilder werden nicht auf GitHub oder einen Server hochgeladen.
+
+Die erste Übertragung auf den ESP dauert je nach Bildsatz etwa 20–30 Sekunden. Der Fortschritt erscheint oben in der App. Änderungen benötigen **kein erneutes Flashen**. Die neue USB-Bildschnittstelle benötigt Firmware **usage-2.5 oder neuer**. Nach einem Neustart des ESP lädt das Hintergrundprogramm die Bilder automatisch erneut; beim bloßen erneuten Verbinden werden vorhandene Bilder wiederverwendet. Die Bilder liegen auf dem ESP im RAM.
+
+![Eigenes Zustandsbild auf dem ESP mit Beispieldaten](docs/screenshots/esp32-custom.png)
+
 ## Funktionen
 
 - Codex und Claude nebeneinander: verbleibendes Kontingent, Verbrauch und Reset-Zeit.

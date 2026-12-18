@@ -21,3 +21,7 @@ backups/
 *.bin
 *.zip
 *.whl
+
+# Private custom artwork cache
+custom-design/
+*.rgb
